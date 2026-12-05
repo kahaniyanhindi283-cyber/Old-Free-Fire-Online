@@ -56,6 +56,9 @@ protocol can never drift apart.
 
 ## Quick start
 
+Want to play rather than build? See **[docs/HOW_TO_PLAY.md](docs/HOW_TO_PLAY.md)** — download the CI
+artifacts, start the server, and you are in the lobby in about three minutes.
+
 ### 1. Dedicated server
 
 ```bash
