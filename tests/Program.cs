@@ -132,7 +132,9 @@ public static class Program
         {
             if (!Weapons.IsValid(id)) { weaponsSane = false; continue; }
             WeaponDef def = Weapons.Get(id);
-            if (def.Damage <= 0 || def.MagSize <= 0 || def.Range <= 0f) weaponsSane = false;
+            // Melee weapons have no magazine; firearms must have damage, ammo and reach.
+            bool ammoOk = def.IsMelee || def.MagSize > 0;
+            if (def.Damage <= 0 || !ammoOk || def.Range <= 0f) weaponsSane = false;
         }
         Check("every weapon has positive damage, magazine and range", weaponsSane);
         Check("floor loot pool only contains real weapons", Weapons.FloorLootPool.All(Weapons.IsValid));
@@ -258,21 +260,25 @@ public static class Program
 
                 long accountId = profile.AccountId;
                 int coinsBefore = profile.Coins;
+                // Cheapest coin-priced item the starting wallet can afford.
                 StoreEntry entry = Catalog.StoreEntries()
-                    .Where(e => e.Currency == "coins" && e.Price > 0 && e.Price < 400)
+                    .Where(e => e.Currency == "coins" && e.Price > 0 && e.Price <= coinsBefore)
                     .OrderBy(e => e.Price)
-                    .First();
-                boughtId = entry.Id;
+                    .FirstOrDefault();
+                Check("the starting wallet can afford at least one store item", entry != null);
+                boughtId = entry?.Id;
 
-                var (ok, buyError, afterBuy) = accounts.Buy(accountId, entry.Id);
-                Check($"buying {entry.Id} succeeds", ok && buyError == null && afterBuy != null);
-                Check("a purchase deducts coins", afterBuy != null && afterBuy.Coins == coinsBefore - entry.Price);
-                Check("a purchase adds the item to the inventory", afterBuy != null && afterBuy.Owned.Contains(entry.Id));
-                Check("buying the same item twice is rejected", !accounts.Buy(accountId, entry.Id).Ok);
+                var (ok, buyError, afterBuy) = entry != null
+                    ? accounts.Buy(accountId, entry.Id)
+                    : (false, "no affordable item", null);
+                Check($"buying {boughtId} succeeds", ok && buyError == null && afterBuy != null);
+                Check("a purchase deducts coins", afterBuy != null && entry != null && afterBuy.Coins == coinsBefore - entry.Price);
+                Check("a purchase adds the item to the inventory", afterBuy != null && boughtId != null && afterBuy.Owned.Contains(boughtId));
+                Check("buying the same item twice is rejected", boughtId != null && !accounts.Buy(accountId, boughtId).Ok);
                 Check("buying with an unknown item id is rejected", !accounts.Buy(accountId, "not_a_real_item").Ok);
 
                 // Equip the purchased item through the loadout path.
-                LoadoutDto loadout = afterBuy.Loadout;
+                LoadoutDto loadout = afterBuy?.Loadout ?? new LoadoutDto();
                 loadout.Emote = "emote_dance";
                 var (saved, saveError) = accounts.SaveLoadout(accountId, loadout);
                 Check("loadout changes save", saved && saveError == null);
@@ -283,7 +289,7 @@ public static class Program
             {
                 var (profile, error) = reopened.Login("TestPlayer", "hunter2");
                 Check("accounts persist across a server restart", profile != null && error == null);
-                Check("inventory persists across a server restart", profile != null && profile.Owned.Contains(boughtId));
+                Check("inventory persists across a server restart", profile != null && boughtId != null && profile.Owned.Contains(boughtId));
                 Check("equipped items persist across a server restart",
                     profile != null && profile.Loadout.Emote == "emote_dance");
             }
