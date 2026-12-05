@@ -495,6 +495,9 @@ public static class Program
         public int ShotEvents;
         public MatchStartDto MatchStart;
         public Snapshot LastSnapshot;
+        public volatile string LastLobbyType;
+        public QueueStatusDto QueueInfo;
+        private readonly MatchStartAssembler _assembler = new();
 
         public void Register(string password)
         {
@@ -521,6 +524,12 @@ public static class Program
             w.U8((byte)ClientOp.Input);
             input.Write(w);
             Send(w.ToArray());
+        }
+
+        /// <summary>Keeps the session alive while the client is idle in the lobby.</summary>
+        public void Ping(byte token = 1)
+        {
+            Send(new byte[] { (byte)ClientOp.Ping, token });
         }
 
         public void Disconnect()
@@ -577,9 +586,17 @@ public static class Program
                 case ServerOp.Lobby:
                 {
                     var envelope = Json.Deserialize<LobbyEnvelope>(new ByteReader(data, 1).String());
-                    if (envelope?.Type == "matchstart")
+                    LastLobbyType = envelope?.Type;
+                    if (envelope?.Type == "queue") QueueInfo = envelope.Read<QueueStatusDto>();
+                    break;
+                }
+                case ServerOp.MatchStart:
+                {
+                    // The roster arrives as numbered chunks that must be reassembled.
+                    MatchStartDto assembled = _assembler.Add(data);
+                    if (assembled != null)
                     {
-                        MatchStart = envelope.Read<MatchStartDto>();
+                        MatchStart = assembled;
                         MatchStarted = true;
                     }
                     break;
