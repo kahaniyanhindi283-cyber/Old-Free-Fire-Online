@@ -1,0 +1,134 @@
+name: build
+
+# Builds every shippable artifact of Old Free Fire Online:
+#   * dedicated server (framework-dependent, linux-x64)
+#   * Windows PC client (.exe + .pck)
+#   * Android client (APK, arm64-v8a)
+# and runs the 89-check integration suite (real 50-client UDP match) on every push.
+#
+# Godot 4 cannot export C# projects to the web, so there is no web artifact here.
+
+on:
+  push:
+    branches: [appjet, main]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.4.1
+  GODOT_RELEASE: 4.4.1-stable
+  GODOT_TEMPLATES_DIR: 4.4.1.stable.mono
+  DOTNET_VERSION: 8.0.x
+
+jobs:
+  server:
+    name: Server + integration suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Build dedicated server (Release)
+        run: dotnet build server/Server.csproj -c Release
+
+      - name: Integration suite (89 checks, incl. 50 real UDP clients)
+        run: dotnet run --project tests/Tests.csproj -c Release
+
+      - name: Publish server (linux-x64)
+        run: dotnet publish server/Server.csproj -c Release -r linux-x64 --self-contained false -o out/server
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffo-server-linux-x64
+          path: out/server
+
+  client:
+    name: Client exports (Windows + Android)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      # Godot 4 C# Android exports build through Gradle, which needs a JDK.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Godot (.NET build) and matching export templates
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
+          curl -fsSL -o /tmp/godot.zip "${BASE}/Godot_v${GODOT_RELEASE}_mono_linux_x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x "/tmp/godot/Godot_v${GODOT_RELEASE}_mono_linux.x86_64"
+          echo "/tmp/godot" >> "$GITHUB_PATH"
+
+          curl -fsSL -o /tmp/templates.tpz "${BASE}/Godot_v${GODOT_RELEASE}_mono_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}"
+
+      - name: Compile C# scripts
+        run: dotnet build game/FreeFireOnline.csproj
+
+      - name: Import project (headless)
+        run: |
+          Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game --import || true
+          Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game --import
+
+      - name: Export Windows Desktop build
+        run: |
+          set -euo pipefail
+          mkdir -p build/windows
+          Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game \
+            --export-release "Windows Desktop" "$PWD/build/windows/OldFreeFireOnline.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffo-client-windows
+          path: build/windows
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install .NET Android workload (required by Godot's Gradle build)
+        run: dotnet workload install android
+
+      - name: Configure Android SDK, JDK and debug keystore
+        run: |
+          set -euo pipefail
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android \
+            -keystore "$HOME/debug.keystore" -storepass android \
+            -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Install Android build template
+        run: Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game --install-android-build-template
+
+      - name: Export Android APK (arm64-v8a, debug-signed)
+        run: |
+          set -euo pipefail
+          mkdir -p build/android
+          Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game \
+            --export-debug "Android" "$PWD/build/android/OldFreeFireOnline.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffo-client-android
+          path: build/android
