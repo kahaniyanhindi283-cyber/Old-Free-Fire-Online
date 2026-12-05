@@ -14,6 +14,9 @@ public struct Body
     public bool Prone;
     public bool Grounded;
 
+    /// <summary>Downward speed recorded on the tick the body touched ground (server reads it for fall damage).</summary>
+    public float LastLandingImpact;
+
     public float Height => Prone ? GameConstants.ProneHeight
         : Crouched ? GameConstants.CrouchHeight
         : GameConstants.PlayerHeight;

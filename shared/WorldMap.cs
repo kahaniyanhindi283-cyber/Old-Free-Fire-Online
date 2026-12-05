@@ -158,37 +158,39 @@ public sealed class WorldMap
     public void ResolveHorizontal(ref Vector3 pos, float radius, float bodyHeight)
     {
         float feet = pos.Y;
-        ForEachSolidNear(pos.X, pos.Z, radius + 1f, s =>
+        Vector3 p = pos;
+        ForEachSolidNear(p.X, p.Z, radius + 1f, s =>
         {
             if (s.Max.Y <= feet + GameConstants.MaxStepHeight) return;   // low enough to step onto
             if (s.Min.Y >= feet + bodyHeight) return;                     // above the head
-            float cx = Math.Clamp(pos.X, s.Min.X, s.Max.X);
-            float cz = Math.Clamp(pos.Z, s.Min.Z, s.Max.Z);
-            float dx = pos.X - cx;
-            float dz = pos.Z - cz;
+            float cx = Math.Clamp(p.X, s.Min.X, s.Max.X);
+            float cz = Math.Clamp(p.Z, s.Min.Z, s.Max.Z);
+            float dx = p.X - cx;
+            float dz = p.Z - cz;
             float dist2 = dx * dx + dz * dz;
             if (dist2 >= radius * radius) return;
             if (dist2 > 1e-5f)
             {
                 float dist = MathF.Sqrt(dist2);
                 float push = radius - dist;
-                pos.X += dx / dist * push;
-                pos.Z += dz / dist * push;
+                p.X += dx / dist * push;
+                p.Z += dz / dist * push;
             }
             else
             {
                 // Centre inside the box: push out along the shallowest axis.
-                float left = pos.X - s.Min.X;
-                float right = s.Max.X - pos.X;
-                float back = pos.Z - s.Min.Z;
-                float front = s.Max.Z - pos.Z;
+                float left = p.X - s.Min.X;
+                float right = s.Max.X - p.X;
+                float back = p.Z - s.Min.Z;
+                float front = s.Max.Z - p.Z;
                 float min = MathF.Min(MathF.Min(left, right), MathF.Min(back, front));
-                if (min == left) pos.X = s.Min.X - radius;
-                else if (min == right) pos.X = s.Max.X + radius;
-                else if (min == back) pos.Z = s.Min.Z - radius;
-                else pos.Z = s.Max.Z + radius;
+                if (min == left) p.X = s.Min.X - radius;
+                else if (min == right) p.X = s.Max.X + radius;
+                else if (min == back) p.Z = s.Min.Z - radius;
+                else p.Z = s.Max.Z + radius;
             }
         });
+        pos = p;
     }
 
     /// <summary>True when the straight segment is clear of terrain and buildings.</summary>
@@ -565,7 +567,7 @@ public sealed class WorldMap
             {
                 Position = new Vector3(x, h, z),
                 Scale = rng.Range(0.85f, 1.5f),
-                Color = rng.Chance(0.25f) ? 0x3F6B3A : 0x4C7C41,
+                Color = rng.Chance(0.25f) ? 0x3F6B3Au : 0x4C7C41u,
             });
         }
     }

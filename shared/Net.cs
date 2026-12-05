@@ -320,7 +320,7 @@ public sealed class ZoneSnapshot
     public Vector3 NextCenter;
     public float NextRadius;
     public byte Phase;
-    public byte Shrinking;
+    public bool Shrinking;
     public float SecondsLeft;
 
     public void Write(ByteWriter w)

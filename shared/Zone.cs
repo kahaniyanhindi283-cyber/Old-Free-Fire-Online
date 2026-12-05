@@ -38,7 +38,7 @@ public sealed class ZoneState
 
     public int PhaseIndex { get; private set; }
     public Vector3 Center { get; private set; }
-    public Vector3 TargetCenter { get; private set; }
+    public Vector3 TargetCenter;
     public float Radius { get; private set; }
     public float TargetRadius { get; private set; }
     public float PhaseTimer { get; private set; }     // seconds into the current phase
@@ -85,8 +85,9 @@ public sealed class ZoneState
                 float maxOffset = MathF.Max(0f, Radius - TargetRadius);
                 float angle = _rng.Range(0f, MathF.Tau);
                 float dist = _rng.Range(0f, maxOffset);
-                TargetCenter = Center + new Vector3(MathF.Cos(angle) * dist, 0f, MathF.Sin(angle) * dist);
-                TargetCenter.Y = map.HeightAt(TargetCenter.X, TargetCenter.Z);
+                Vector3 target = Center + new Vector3(MathF.Cos(angle) * dist, 0f, MathF.Sin(angle) * dist);
+                target.Y = map.HeightAt(target.X, target.Z);
+                TargetCenter = target;
                 PhaseTimer = 0f;
             }
             return false;
