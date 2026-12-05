@@ -555,3 +555,199 @@ public static class EventCodec
         return (tick, list);
     }
 }
+
+/// <summary>
+/// Encodes the match-start roster as a compact binary packet that is split into
+/// several datagrams. A 50-player roster (ids, names, cosmetics, rank) is far too
+/// large for one safe UDP datagram, so the roster travels as numbered chunks and
+/// the client reassembles them with <see cref="MatchStartAssembler"/>.
+/// </summary>
+public static class MatchStartCodec
+{
+    public const int MaxChunkBytes = 1000;
+
+    private static void WritePlayer(ByteWriter w, MatchPlayerDto p)
+    {
+        w.I32(p.Id);
+        w.U8(p.Team);
+        w.String(p.Name, 16);
+        w.String(p.Character, 16);
+        w.String(p.Bundle, 20);
+        w.String(p.Pet, 16);
+        w.String(p.WeaponSkin, 20);
+        w.String(p.Parachute, 20);
+        w.String(p.Backpack, 20);
+        w.String(p.Emote, 16);
+        w.I32(p.RankPoints);
+        w.Bool(p.Self);
+    }
+
+    private static MatchPlayerDto ReadPlayer(ByteReader r) => new()
+    {
+        Id = r.I32(),
+        Team = r.U8(),
+        Name = r.String(),
+        Character = r.String(),
+        Bundle = r.String(),
+        Pet = r.String(),
+        WeaponSkin = r.String(),
+        Parachute = r.String(),
+        Backpack = r.String(),
+        Emote = r.String(),
+        RankPoints = r.I32(),
+        Self = r.Bool(),
+    };
+
+    /// <summary>
+    /// Splits the roster into datagrams, marking the entry that belongs to <paramref name="selfPlayerId"/>.
+    /// </summary>
+    public static List<byte[]> Encode(MatchStartDto dto, int selfPlayerId)
+    {
+        var packets = new List<byte[]>();
+        var players = dto.Players ?? new List<MatchPlayerDto>();
+        int index = 0;
+        int chunkIndex = 0;
+
+        // Pre-compute chunk count so every packet can carry it.
+        var chunks = new List<List<MatchPlayerDto>>();
+        var probe = new ByteWriter(MaxChunkBytes * 2);
+        var current = new List<MatchPlayerDto>();
+        int headerBudget = chunkIndex == 0 ? 0 : 0;
+        _ = headerBudget;
+
+        while (index < players.Count || chunks.Count == 0)
+        {
+            var batch = new List<MatchPlayerDto>();
+            probe = new ByteWriter(MaxChunkBytes * 2);
+            for (; index < players.Count; index++)
+            {
+                var before = probe.Length;
+                WritePlayer(probe, players[index]);
+                if (probe.Length > MaxChunkBytes && batch.Count > 0)
+                {
+                    // Roll back this player; it belongs to the next chunk.
+                    probe = new ByteWriter(MaxChunkBytes * 2);
+                    foreach (var kept in batch) WritePlayer(probe, kept);
+                    break;
+                }
+                _ = before;
+                batch.Add(players[index]);
+            }
+            chunks.Add(batch);
+            if (players.Count == 0) break;
+        }
+
+        current = null;
+        _ = current;
+
+        for (int c = 0; c < chunks.Count; c++)
+        {
+            var w = new ByteWriter(MaxChunkBytes * 2);
+            w.U8((byte)ServerOp.MatchStart);
+            w.U8((byte)c);
+            w.U8((byte)chunks.Count);
+            bool hasHeader = c == 0;
+            w.Bool(hasHeader);
+            if (hasHeader)
+            {
+                w.String(dto.MatchId, 24);
+                w.String(dto.Mode, 16);
+                w.I32(dto.Seed);
+                w.F32(dto.Countdown);
+                w.F32(dto.PlaneStartX);
+                w.F32(dto.PlaneStartZ);
+                w.F32(dto.PlaneEndX);
+                w.F32(dto.PlaneEndZ);
+                w.U8((byte)Math.Clamp(dto.TeamSize, 0, 255));
+                w.U8((byte)Math.Min(players.Count, 255));
+            }
+            w.U8((byte)chunks[c].Count);
+            foreach (var p in chunks[c])
+            {
+                p.Self = p.Id == selfPlayerId;
+                WritePlayer(w, p);
+            }
+            packets.Add(w.ToArray());
+        }
+        return packets;
+    }
+}
+
+/// <summary>Reassembles the chunked match-start roster sent by <see cref="MatchStartCodec"/>.</summary>
+public sealed class MatchStartAssembler
+{
+    private MatchStartDto _dto;
+    private List<MatchPlayerDto> _players;
+    private bool[] _received;
+    private int _chunkCount = -1;
+
+    public bool Complete => _chunkCount > 0 && _received != null && Array.TrueForAll(_received, r => r);
+
+    /// <summary>Feeds one datagram; returns the roster once every chunk has arrived.</summary>
+    public MatchStartDto Add(byte[] data)
+    {
+        var r = new ByteReader(data, 1);
+        int chunkIndex = r.U8();
+        int chunkCount = r.U8();
+        bool hasHeader = r.Bool();
+
+        if (chunkCount <= 0 || chunkIndex >= chunkCount) return null;
+        if (_chunkCount != chunkCount)
+        {
+            _chunkCount = chunkCount;
+            _received = new bool[chunkCount];
+            _players = new List<MatchPlayerDto>();
+            _dto = null;
+        }
+        if (_received[chunkIndex]) return Complete ? _dto : null;
+
+        if (hasHeader)
+        {
+            _dto = new MatchStartDto
+            {
+                MatchId = r.String(),
+                Mode = r.String(),
+                Seed = r.I32(),
+                Countdown = r.F32(),
+                PlaneStartX = r.F32(),
+                PlaneStartZ = r.F32(),
+                PlaneEndX = r.F32(),
+                PlaneEndZ = r.F32(),
+                TeamSize = r.U8(),
+            };
+            r.U8(); // total player count, informational
+        }
+
+        int count = r.U8();
+        for (int i = 0; i < count && !r.End; i++)
+        {
+            // Header arrives on chunk 0, which is not necessarily first over the wire.
+            if (_dto == null)
+            {
+                _dto = new MatchStartDto();
+            }
+            var p = new MatchPlayerDto
+            {
+                Id = r.I32(),
+                Team = r.U8(),
+                Name = r.String(),
+                Character = r.String(),
+                Bundle = r.String(),
+                Pet = r.String(),
+                WeaponSkin = r.String(),
+                Parachute = r.String(),
+                Backpack = r.String(),
+                Emote = r.String(),
+                RankPoints = r.I32(),
+                Self = r.Bool(),
+            };
+            _players.Add(p);
+        }
+
+        _received[chunkIndex] = true;
+        if (!Complete) return null;
+
+        _dto.Players = _players.OrderBy(p => p.Id).ToList();
+        return _dto;
+    }
+}
