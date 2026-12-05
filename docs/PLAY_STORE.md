@@ -18,6 +18,7 @@ Console forms.
 | --- | --- | --- |
 | Play release preset | `game/export_presets.cfg` → `[preset.2]` `Android (Play)` | App Bundle, minSdk 24, targetSdk 35, arm64-v8a + armeabi-v7a |
 | Signing injection | `scripts/play/prepare_preset.mjs` | Writes keystore path/alias/versionCode at build time; passwords go to `game/.godot/export_credentials.cfg` (git-ignored) |
+| Upload-key helper | `scripts/play/make-upload-key.sh` | Creates the upload key, its base64 and the exact `gh secret set` commands (§2) |
 | CI pipeline | `.github/workflows/build.yml` → job `play` | Builds + verifies `IslandRoyale.aab`, uploads it as artifact `ffo-play-aab`, and pushes to Play when a service account is configured |
 | Store icon 512×512 | `play/assets/icon-512.png` | Generated from project art |
 | Feature graphic 1024×500 | `play/assets/feature-graphic-1024x500.png` | Generated from project art |
@@ -37,11 +38,25 @@ Regenerate the images after changing the art:
 1. **Play Console account** — $25 one-time, identity verification. A **new personal developer
    account** must run a closed test with **at least 12 testers for 14 days** before it can apply
    for production; start that clock as soon as the first AAB is uploaded.
-2. **Upload key** — generated once, kept out of the repository:
+2. **Upload key** — generated once, kept out of the repository. One command:
+
+   ```bash
+   ./scripts/play/make-upload-key.sh                 # writes ~/island-royale-upload-key
+   ./scripts/play/make-upload-key.sh /safe/location  # or an explicit directory
+   ```
+
+   It creates a 2048-bit RSA keypair valid for 10000 days, writes `upload-keystore.jks`
+   plus `keystore.b64`, re-opens the keystore with `keytool -list` to prove the alias works,
+   and prints the `gh secret set` commands for §3. It generates a strong store password if
+   you do not supply `ANDROID_KEYSTORE_PASSWORD`, refuses to overwrite an existing keystore
+   (an upload key cannot be regenerated for a live listing) and refuses to write inside the
+   git working tree.
+
+   Manual equivalent, if you prefer typing it yourself:
 
    ```bash
    keytool -genkeypair -v -keystore upload-keystore.jks -alias upload \
-     -keyalg RSA -keysize 2048 -validity 10000 \
+     -keyalg RSA -keysize 2048 -validity 10000 -storetype PKCS12 \
      -dname "CN=Island Royale, O=Your Name, C=Your Country"
    base64 -w0 upload-keystore.jks > keystore.b64
    ```
