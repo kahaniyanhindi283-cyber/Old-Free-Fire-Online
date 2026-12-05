@@ -335,14 +335,14 @@ public static class Program
             }
 
             Check($"all {clientCount} clients registered and were welcomed",
-                WaitUntil(() => clients.All(c => c.Welcomed), 25000));
+                WaitUntil(() => clients.All(c => c.Welcomed), 25000, clients));
             Check("every client received a distinct player id",
                 clients.Select(c => c.PlayerId).Where(id => id > 0).Distinct().Count() == clientCount);
 
             // 2. Queue everyone: a full queue starts a match immediately.
             foreach (var client in clients) client.Queue("Solo");
             Check($"a {clientCount}-player match starts when the queue fills",
-                WaitUntil(() => clients.All(c => c.MatchStarted), 30000));
+                WaitUntil(() => clients.All(c => c.MatchStarted), 30000, clients));
 
             MatchStartDto start = clients.FirstOrDefault(c => c.MatchStart != null)?.MatchStart;
             Check("match start packet carries a match id", start != null && !string.IsNullOrEmpty(start.MatchId));
@@ -361,8 +361,7 @@ public static class Program
                 Thread.Sleep(50);
             }
 
-            Check("all clients receive live snapshots", WaitUntil(() => clients.All(c => c.SnapshotCount > 5), 20000));
-            Check($"snapshots report all {clientCount} players alive",
+            Check("all clients receive live snapshots", WaitUntil(() => clients.All(c => c.SnapshotCount > 5), 20000));            Check($"snapshots report all {clientCount} players alive",
                 clients.All(c => c.LastSnapshot != null && c.LastSnapshot.AlivePlayers == clientCount));
             Check("each client sees itself in its own snapshot",
                 clients.All(c => c.LastSnapshot != null && c.LastSnapshot.Self != null && c.LastSnapshot.Self.Id == c.PlayerId));
@@ -453,7 +452,7 @@ public static class Program
         }
     }
 
-    private static bool WaitUntil(Func<bool> condition, int timeoutMs)
+    private static bool WaitUntil(Func<bool> condition, int timeoutMs, List<TestClient> keepAlive = null)
     {
         var sw = Stopwatch.StartNew();
         while (sw.ElapsedMilliseconds < timeoutMs)
