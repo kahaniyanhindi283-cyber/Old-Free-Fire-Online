@@ -87,7 +87,9 @@ public sealed class WorldMap
     private const float PeakX = -330f;
     private const float PeakZ = -250f;
 
-    public static WorldMap Shared { get; } = new WorldMap();
+    // Lazily created so the palette/geometry static fields below are initialised first.
+    private static WorldMap _shared;
+    public static WorldMap Shared => _shared ??= new WorldMap();
 
     public readonly List<Zone> Zones = new();
     public readonly List<Building> Buildings = new();
