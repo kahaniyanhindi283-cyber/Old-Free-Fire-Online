@@ -1,0 +1,22 @@
+# Godot
+.godot/
+.mono/
+*.translation
+export/
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.vscode/
+
+# Server data
+server/data/*.db
+server/data/*.db-*
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
