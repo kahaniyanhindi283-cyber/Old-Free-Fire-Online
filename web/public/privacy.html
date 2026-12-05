@@ -71,9 +71,11 @@
   <strong>{{CONTACT_EMAIL}}</strong> and it will be removed.</p>
 
   <h2>Security</h2>
-  <p>Passwords are hashed with PBKDF2-SHA256 and a per-account salt. Game traffic is authenticated per
-  session. No system is perfectly secure, but we do not store payment data, and no plaintext password
-  is retained.</p>
+  <p>Passwords are hashed with PBKDF2-SHA256 and a per-account salt; no plaintext password is stored
+  on the server. Game traffic uses a custom UDP protocol and is <strong>not</strong> encrypted with
+  TLS, so treat the network path between your device and the game server as untrusted, and do not
+  reuse a password from another service. The server authenticates each session after login. No
+  payment data is stored or processed by the game.</p>
 
   <h2>Changes</h2>
   <p>If this policy changes, the “last updated” date above changes with it, and material changes are
