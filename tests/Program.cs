@@ -100,12 +100,12 @@ public static class Program
             !Sim.RayHitPlayer(origin, Vector3.UnitZ, 5f, target.Position, target.Height, GameConstants.PlayerRadius, out _, out _));
 
         // Zone: starts wide, shrinks toward a target, stays inside the island.
-        var zone = new ZoneState();
-        zone.Reset(4242, Vector3.Zero);
-        float initialRadius = zone.Radius;
-        for (int i = 0; i < 60 * 180; i++) zone.Tick(1f / 60f, map);
-        Check("safe zone shrinks as the match progresses", zone.Radius < initialRadius * 0.9f);
-        Check("safe zone keeps a positive radius", zone.Radius > 10f);
+        var safeZone = new ZoneState();
+        safeZone.Reset(4242, Vector3.Zero);
+        float initialRadius = safeZone.Radius;
+        for (int i = 0; i < 60 * 180; i++) safeZone.Tick(1f / 60f, map);
+        Check("safe zone shrinks as the match progresses", safeZone.Radius < initialRadius * 0.9f);
+        Check("safe zone keeps a positive radius", safeZone.Radius > 10f);
 
         // Map: generated island has terrain, buildings, roads, loot and vehicle spawns.
         Check("island has varied terrain", map.HeightAt(0f, 0f) != map.HeightAt(400f, -300f));
@@ -132,14 +132,15 @@ public static class Program
         {
             if (!Weapons.IsValid(id)) { weaponsSane = false; continue; }
             WeaponDef def = Weapons.Get(id);
-            if (def.Damage <= 0 || def.MagazineSize <= 0 || def.Range <= 0f) weaponsSane = false;
+            if (def.Damage <= 0 || def.MagSize <= 0 || def.Range <= 0f) weaponsSane = false;
         }
         Check("every weapon has positive damage, magazine and range", weaponsSane);
         Check("floor loot pool only contains real weapons", Weapons.FloorLootPool.All(Weapons.IsValid));
 
-        Check("store lists items for sale", Catalog.StoreIds().Count > 20);
+        var storeIds = Catalog.StoreIds();
+        Check("store lists items for sale", storeIds.Count > 20);
         Check("every store item resolves a display name",
-            Catalog.StoreIds().All(id => !string.IsNullOrWhiteSpace(Catalog.DisplayName(id))));
+            storeIds.All(id => !string.IsNullOrWhiteSpace(Catalog.DisplayName(id))));
         Check("every store item has a price", Catalog.StoreEntries().All(e => e.Price > 0));
         Check("bundles provide all four outfit slots",
             Catalog.Bundles.Count > 0 && Catalog.Bundles.All(b => b.HeadColor != 0 && b.ShirtColor != 0 && b.PantsColor != 0 && b.ShoesColor != 0));
@@ -508,16 +509,8 @@ public static class Program
 
         public void SendInput(float time, bool fire = false)
         {
-            var input = new NetInput
-            {
-                Sequence = (ushort)(time * 20f),
-                DeltaTime = 0.05f,
-                MoveX = 0f,
-                MoveZ = 1f,
-                YawDeg = 0f,
-                PitchDeg = 0f,
-                Buttons = fire ? InputButtons.Fire : InputButtons.None,
-            };
+            NetInput input = NetInput.Encode(
+                (uint)(time * 20f), 0.05f, 0f, 1f, 0f, 0f, fire ? InputButtons.Fire : InputButtons.None);
             var w = new ByteWriter(32);
             w.U8((byte)ClientOp.Input);
             input.Write(w);
