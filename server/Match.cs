@@ -130,6 +130,8 @@ public sealed class MatchPlayer
     public InputButtons HeldButtons;
     public uint LastInputSeq;
     public float LastInputAt;
+    public float LastMoveX;
+    public float LastMoveZ;
 
     public bool Landed;
     public float LandedAt;
