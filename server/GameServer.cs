@@ -838,7 +838,8 @@ public sealed class GameServer
                 Players = match.PlayerDtos(),
             };
             foreach (var dto in start.Players) dto.Self = dto.Id == session.PlayerId;
-            Send(session.End, LobbyEnvelope.Make("matchstart", start));
+            // The roster is chunked so a 50-player match never depends on one huge datagram.
+            foreach (var packet in MatchStartCodec.Encode(start, session.PlayerId)) Send(session.End, packet);
         }
     }
 
