@@ -449,6 +449,7 @@ public static class Catalog
 
     /// <summary>Every item available in the in-game store, newest/highest rarity first.</summary>
     public static List<string> StoreIds()
+    {
         var ids = new List<string>();
         foreach (var c in Characters) if (c.Price > 0) ids.Add(c.Id);
         foreach (var b in Bundles) if (b.Price > 0) ids.Add(b.Id);
