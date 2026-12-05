@@ -1,0 +1,40 @@
+Island Royale is a 50-player online battle royale played entirely against real people — there are no bots in this game.
+
+Drop from the plane, pick your landing spot on a large island map, and fight to be the last one standing while the safe zone closes in.
+
+REAL PLAYERS ONLY
+Every match is filled with human opponents. When 50 players queue, 50 humans drop. If the lobby is not full, the match waits instead of padding itself with AI.
+
+MODES
+• Solo, Duo and Squad queues with server-side matchmaking
+• Custom rooms for private matches with friends
+• Rank ladder that rewards placement and eliminations
+
+COMBAT
+• Assault rifles, SMGs, shotguns, sniper rifles, pistols and melee weapons
+• Recoil, reloading and magazine management
+• Knockdown and revive for team play
+• Loot pickups scattered across towns, roads and bridges
+
+THE ISLAND
+• Large handcrafted low-poly island with towns, roads, bridges and loot spots
+• Vehicles to cross the map
+• Shrinking safe zone that forces the fight
+
+COLLECTION AND PROGRESS
+• Character and outfit collection, bundles and skins
+• Weapon and vehicle skins
+• Pets with cosmetic company
+• Inventory, loadout and profile saved to your account
+
+CONTROLS
+• Mobile: on-screen joystick, fire, jump, crouch, prone, reload and weapon switching
+• PC: WASD movement, mouse aim, left-click fire, Space to jump, Shift to sprint
+
+LOW-END FRIENDLY
+Lightweight classic-style graphics tuned for mid-range Android phones, with a mobile renderer and no heavy shaders.
+
+ONLINE REQUIREMENTS
+Multiplayer needs an internet connection and a reachable match server: the client connects to a dedicated server over UDP. Accounts are stored by the server operator, never on third-party services.
+
+Island Royale is an independent, original game. All code, art, characters and map geometry were created for this project.
