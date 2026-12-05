@@ -129,15 +129,17 @@ drives a full match: match start packet, all 50 players alive, per-client self v
 flow, zone publication, server-authoritative movement, combat input and disconnect handling.
 
 Status: server, shared library and client scripts compile and the integration suite passes on Linux.
-The Godot client was not launched here (no Godot binary in this environment) and the Android/Windows
-packages were not produced here — see `docs/BUILD.md` for the export steps.
+The Godot client cannot be launched in this sandbox (no Godot binary here), so runtime gameplay is
+unverified. Package builds are automated instead: `.github/workflows/build.yml` exports the Windows
+executable and the Android APK as CI artifacts on every push, and `./scripts/export.sh all` does the
+same locally with an installed Godot 4.4 .NET editor — see `docs/BUILD.md`.
 
 ---
 
 ## Documentation
 
 * [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — server/client design and the wire protocol
-* [`docs/BUILD.md`](docs/BUILD.md) — Android APK and Windows PC builds, export presets, hosting
+* [`docs/BUILD.md`](docs/BUILD.md) — Android APK and Windows PC builds, CI artifacts, export presets, hosting
 
 ## License / originality
 
