@@ -449,7 +449,6 @@ public static class Catalog
 
     /// <summary>Every item available in the in-game store, newest/highest rarity first.</summary>
     public static List<string> StoreIds()
-    {
         var ids = new List<string>();
         foreach (var c in Characters) if (c.Price > 0) ids.Add(c.Id);
         foreach (var b in Bundles) if (b.Price > 0) ids.Add(b.Id);
@@ -463,4 +462,61 @@ public static class Catalog
         foreach (var b in LootBoxes) ids.Add(b.Id);
         return ids;
     }
+
+    /// <summary>Friendly display name for any catalog item id.</summary>
+    public static string DisplayName(string id) => NameOf(id);
+
+    /// <summary>Flat shop listing with resolved price/rarity/category for the store UI.</summary>
+    public static List<StoreEntry> StoreEntries()
+    {
+        var entries = new List<StoreEntry>();
+        foreach (string id in StoreIds())
+        {
+            var price = PriceOf(id);
+            if (price == null) continue;
+            var box = LootBox(id);
+            string description = box != null
+                ? "Loot crate — one guaranteed reward from its pool"
+                : CategoryDescription(CategoryOf(id));
+            entries.Add(new StoreEntry
+            {
+                Id = id,
+                Name = NameOf(id),
+                Category = CategoryOf(id),
+                Rarity = RarityInfo.Label(RarityOf(id)),
+                Price = price.Value.Price,
+                Currency = price.Value.Currency,
+                Description = description,
+                Color = RarityInfo.Color(RarityOf(id)),
+            });
+        }
+        return entries;
+    }
+
+    private static string CategoryDescription(string category) => category switch
+    {
+        "character" => "Playable character with a unique ability",
+        "bundle" => "Full outfit set: head, shirt, pants and shoes",
+        "pet" => "Companion that follows you into battle",
+        "vehicle" => "Unlocks this vehicle body in the garage",
+        "weapon_skin" => "Cosmetic finish for a specific weapon",
+        "vehicle_skin" => "Paint job for a specific vehicle",
+        "emote" => "Lobby emote",
+        "backpack" => "Cosmetic backpack",
+        "parachute" => "Parachute canopy pattern",
+        _ => "Cosmetic item",
+    };
+}
+
+/// <summary>Row shown in the in-game store.</summary>
+public sealed class StoreEntry
+{
+    public string Id;
+    public string Name;
+    public string Category;
+    public string Rarity;
+    public int Price;
+    public string Currency;
+    public string Description;
+    public uint Color;
 }

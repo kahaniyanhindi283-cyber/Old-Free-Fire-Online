@@ -168,6 +168,17 @@ public sealed class ErrorDto
     public string Message { get; set; } = "";
 }
 
+public sealed class LootBoxResultDto
+{
+    public string RewardId { get; set; } = "";
+    public string RewardName { get; set; } = "";
+}
+
+public sealed class NoticeDto
+{
+    public string Text { get; set; } = "";
+}
+
 /// <summary>One request/response envelope for lobby traffic over the UDP session.</summary>
 public sealed class LobbyRequest
 {
