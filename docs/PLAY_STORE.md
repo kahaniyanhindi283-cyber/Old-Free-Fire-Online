@@ -196,8 +196,9 @@ launch if you want a stable address.
 
 `versionCode` must increase with every upload; it is permanent once used.
 
-* CI: `PLAY_VERSION_CODE` comes from the repository variable of the same name, otherwise
-  `github.run_number` — so successive builds always increase.
+* CI: `PLAY_VERSION_CODE` uses the repository variable of the same name when set, otherwise
+  `github.run_number` — so successive builds always increase. `PLAY_VERSION_NAME` behaves the
+  same way and defaults to `1.0.<run_number>`.
 * Local: export `PLAY_VERSION_CODE` yourself before `./scripts/export.sh play`.
 
 `PLAY_VERSION_NAME` (for example `1.0.1`) is the user-visible version.
