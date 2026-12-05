@@ -22,6 +22,7 @@ Console forms.
 | CI pipeline | `.github/workflows/build.yml` → job `play` | Builds + verifies `IslandRoyale.aab`, uploads it as artifact `ffo-play-aab`, and pushes to Play when a service account is configured |
 | Store icon 512×512 | `play/assets/icon-512.png` | Generated from project art |
 | Feature graphic 1024×500 | `play/assets/feature-graphic-1024x500.png` | Generated from project art |
+| Fastlane image layout | `fastlane/metadata/android/en-US/images/` | `icon.png` + `featureGraphic.png` (byte-identical copies of the two files above) so `fastlane supply` uploads the graphics; add 2–8 screenshots to `images/phoneScreenshots/` |
 | Launcher / adaptive icons | `game/play/icon-*.png` | Generated, wired into the preset |
 | Listing text | `fastlane/metadata/android/en-US/*.txt` | title, short description, full description |
 | Release notes | `play/changelog.txt` | Paste into “What’s new” |
