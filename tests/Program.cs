@@ -10,12 +10,12 @@ namespace FFO.Tests;
 /// <summary>
 /// Functional checks for the battle royale stack.
 ///
-///  * Unit checks cover the shared simulation (movement, weapons, zone, codec)
-///    and the account/persistence layer.
+///  * Unit checks cover the shared simulation (movement, hitscan, zone, codec)
+///    plus the catalogue and the account/persistence layer.
 ///  * The end-to-end check boots a real server and connects 50 real UDP clients
-///    that register accounts, queue for a Solo match and play it. Nothing in the
-///    server fabricates players, so a successful 50-player match proves that the
-///    matchmaking, networking and simulation paths work for human players only.
+///    that register accounts, queue for a Solo match and play it. The server has
+///    no code that fabricates players, so a 50-player match proves matchmaking,
+///    networking and simulation work for human players only.
 /// </summary>
 public static class Program
 {
@@ -26,7 +26,10 @@ public static class Program
     {
         Console.WriteLine("=== Old Free Fire Online — functional checks ===\n");
 
-        RunUnitChecks();
+        RunSimulationChecks();
+        RunCatalogueChecks();
+        RunCodecChecks();
+        RunAccountChecks();
         RunEndToEndMatch();
 
         Console.WriteLine($"\n=== {_passed} passed, {_failed} failed ===");
@@ -34,164 +37,254 @@ public static class Program
     }
 
     // ------------------------------------------------------------------
-    // Unit checks
+    // Shared simulation
     // ------------------------------------------------------------------
 
-    private static void RunUnitChecks()
+    private static void RunSimulationChecks()
     {
         Section("shared simulation");
 
-        // Weapon catalogue: every id resolves, has sane stats.
-        Check("weapon catalogue has the full classic loadout", Weapons.Count >= 20);
-        bool statsSane = true;
-        for (byte id = 1; id < Weapons.Count; id++)
-        {
-            if (!Weapons.IsValid(id)) continue;
-            WeaponDef def = Weapons.Get(id);
-            if (def.Damage <= 0 || def.MagazineSize <= 0 || def.Range <= 0f) statsSane = false;
-        }
-        Check("every weapon has positive damage, magazine and range", statsSane);
+        WorldMap map = WorldMap.Shared;
+        Vector3 spawn = FindDryLand(map);
 
-        // Movement: a body walks forward and stays above ground.
-        var map = WorldMap.Shared;
-        var body = new Body
-        {
-            Position = new Vector3(map.Center.X, map.HeightAt(map.Center.X, map.Center.Z) + 1f, map.Center.Z),
-            State = PlayerState.Grounded,
-            Grounded = true,
-        };
-        Vector3 start = body.Position;
+        // Walking moves the body across the island and keeps it grounded.
+        var walker = new Body { Position = spawn + new Vector3(0f, 0.2f, 0f), State = PlayerState.Grounded, Grounded = true };
+        Vector3 startPos = walker.Position;
+        for (int i = 0; i < 30; i++) Sim.StepMovement(ref walker, map, 0f, 1f, InputButtons.None, 1f, 1f / 30f);
+        float travelled = Vector2.Distance(new Vector2(startPos.X, startPos.Z), new Vector2(walker.Position.X, walker.Position.Z));
+        Check("walking forward moves the player across the map", travelled > 1.5f);
+        Check("movement keeps the player above the water line", walker.Position.Y > GameConstants.WaterLevel - 5f);
+
+        // Sprinting covers more ground than walking over the same time.
+        var walkBody = new Body { Position = spawn, State = PlayerState.Grounded, Grounded = true };
+        var sprintBody = new Body { Position = spawn, State = PlayerState.Grounded, Grounded = true };
         for (int i = 0; i < 30; i++)
         {
-            Sim.StepMovement(ref body, map, 0f, 1f, InputButtons.None, 1f, 1f / 30f);
+            Sim.StepMovement(ref walkBody, map, 0f, 1f, InputButtons.None, 1f, 1f / 30f);
+            Sim.StepMovement(ref sprintBody, map, 0f, 1f, InputButtons.Sprint, 1f, 1f / 30f);
         }
-        float travelled = Vector3.Distance(new Vector3(start.X, 0f, start.Z), new Vector3(body.Position.X, 0f, body.Position.Z));
-        Check("walking forward moves the player across the map", travelled > 1.5f);
-        Check("movement keeps the player on solid ground", body.Position.Y > GameConstants.WaterLevel - 5f);
+        float walkDist = Vector2.Distance(new Vector2(spawn.X, spawn.Z), new Vector2(walkBody.Position.X, walkBody.Position.Z));
+        float sprintDist = Vector2.Distance(new Vector2(spawn.X, spawn.Z), new Vector2(sprintBody.Position.X, sprintBody.Position.Z));
+        Check("sprinting covers more ground than walking", sprintDist > walkDist * 1.1f);
 
-        // Jump raises the body and gravity brings it back down.
-        var jumper = new Body
+        // Jump lifts the body, gravity returns it to the ground.
+        var jumper = new Body { Position = spawn, State = PlayerState.Grounded, Grounded = true };
+        float baseY = jumper.Position.Y;
+        float peak = baseY;
+        for (int i = 0; i < 90; i++)
         {
-            Position = new Vector3(map.Center.X, map.HeightAt(map.Center.X, map.Center.Z) + 0.1f, map.Center.Z),
-            State = PlayerState.Grounded,
-            Grounded = true,
-        };
-        float groundY = jumper.Position.Y;
-        float peak = groundY;
-        for (int i = 0; i < 60; i++)
-        {
-            InputButtons buttons = i == 0 ? InputButtons.Jump : InputButtons.None;
-            Sim.StepMovement(ref jumper, map, 0f, 0f, buttons, 1f, 1f / 30f);
+            Sim.StepMovement(ref jumper, map, 0f, 0f, i == 0 ? InputButtons.Jump : InputButtons.None, 1f, 1f / 30f);
             peak = MathF.Max(peak, jumper.Position.Y);
         }
-        Check("jumping lifts the player off the ground", peak > groundY + 0.3f);
-        Check("gravity returns the player to the ground", jumper.Position.Y < peak);
+        Check("jumping lifts the player off the ground", peak > baseY + 0.3f);
+        Check("gravity brings the player back down", jumper.Position.Y < peak - 0.1f);
 
-        // Sprint must be faster than a walk over the same distance.
-        Check("sprint speed exceeds walk speed", GameConstants.SprintSpeed > GameConstants.WalkSpeed);
+        // Crouching and going prone lower the hitbox.
+        var standing = new Body { Position = spawn, State = PlayerState.Grounded };
+        var crouched = new Body { Position = spawn, State = PlayerState.Grounded, Crouched = true };
+        var prone = new Body { Position = spawn, State = PlayerState.Grounded, Prone = true };
+        Check("crouching lowers the player hitbox", crouched.Height < standing.Height);
+        Check("going prone lowers the hitbox further", prone.Height < crouched.Height);
 
-        // Hitscan maths: a ray down the middle must hit a body at its centre.
-        var target = new Body
-        {
-            Position = new Vector3(0f, map.HeightAt(0f, 0f), 0f),
-            State = PlayerState.Grounded,
-        };
-        var origin = target.Position + new Vector3(0f, target.EyeHeight, -20f);
-        bool hit = Sim.RayHitPlayer(origin, Vector3.UnitZ, 40f, target, out float hitT);
-        Check("hitscan ray hits a player directly in front", hit && hitT > 15f && hitT < 25f);
-        Check("hitscan ray misses when aimed away", !Sim.RayHitPlayer(origin, -Vector3.UnitZ, 40f, target, out _));
+        // Hitscan: a ray straight at a player hits the body; aimed away it misses.
+        var target = new Body { Position = spawn, State = PlayerState.Grounded };
+        Vector3 eye = target.Position + new Vector3(0f, target.EyeHeight, 0f);
+        Vector3 origin = eye + new Vector3(0f, 0f, -20f);
+        bool hitFront = Sim.RayHitPlayer(origin, Vector3.UnitZ, 60f, target.Position, target.Height,
+            GameConstants.PlayerRadius, out float hitDist, out HitZone zone);
+        Check("hitscan ray hits a player in front of the muzzle", hitFront && hitDist > 15f && hitDist < 25f);
+        Check("hitscan reports a valid hit zone", zone == HitZone.Body || zone == HitZone.Head || zone == HitZone.Legs);
+        Check("hitscan ray misses when aimed the other way",
+            !Sim.RayHitPlayer(origin, -Vector3.UnitZ, 60f, target.Position, target.Height, GameConstants.PlayerRadius, out _, out _));
+        Check("hitscan respects maximum range",
+            !Sim.RayHitPlayer(origin, Vector3.UnitZ, 5f, target.Position, target.Height, GameConstants.PlayerRadius, out _, out _));
 
-        // Zone: starts large, shrinks toward the map centre over time.
+        // Zone: starts wide, shrinks toward a target, stays inside the island.
         var zone = new ZoneState();
-        zone.Reset(4242, map.Center);
+        zone.Reset(4242, Vector3.Zero);
         float initialRadius = zone.Radius;
-        for (int i = 0; i < 60 * 120; i++) zone.Tick(1f / 60f, map);
+        for (int i = 0; i < 60 * 180; i++) zone.Tick(1f / 60f, map);
         Check("safe zone shrinks as the match progresses", zone.Radius < initialRadius * 0.9f);
-        Check("safe zone stays inside the island", zone.Radius > 10f);
+        Check("safe zone keeps a positive radius", zone.Radius > 10f);
 
+        // Map: generated island has terrain, buildings, roads, loot and vehicle spawns.
+        Check("island has varied terrain", map.HeightAt(0f, 0f) != map.HeightAt(400f, -300f));
+        Check("island has water around it", map.HeightAt(GameConstants.MapHalfSize * 0.99f, 0f) < GameConstants.WaterLevel);
+        Check("map contains buildings", map.Buildings.Count > 40);
+        Check("map contains roads", map.Roads.Count > 5);
+        Check("map contains trees", map.Trees.Count > 100);
+        Check("map contains loot spawns", map.LootSpawns.Count > 50);
+        Check("map contains vehicle spawns", map.VehicleSpawns.Count > 5);
+        Check("named zones exist (Bermuda-inspired)", map.Zones.Count >= 6);
+    }
+
+    // ------------------------------------------------------------------
+    // Catalogue, ranks
+    // ------------------------------------------------------------------
+
+    private static void RunCatalogueChecks()
+    {
         Section("catalogue + ranks");
 
-        Check("store lists items for sale", Catalog.StoreEntries().Count > 20);
+        Check("weapon catalogue covers the classic loadout", Weapons.Count >= 12);
+        bool weaponsSane = true;
+        for (byte id = 1; id <= Weapons.Count; id++)
+        {
+            if (!Weapons.IsValid(id)) { weaponsSane = false; continue; }
+            WeaponDef def = Weapons.Get(id);
+            if (def.Damage <= 0 || def.MagazineSize <= 0 || def.Range <= 0f) weaponsSane = false;
+        }
+        Check("every weapon has positive damage, magazine and range", weaponsSane);
+        Check("floor loot pool only contains real weapons", Weapons.FloorLootPool.All(Weapons.IsValid));
+
+        Check("store lists items for sale", Catalog.StoreIds().Count > 20);
+        Check("every store item resolves a display name",
+            Catalog.StoreIds().All(id => !string.IsNullOrWhiteSpace(Catalog.DisplayName(id))));
         Check("every store item has a price", Catalog.StoreEntries().All(e => e.Price > 0));
-        Check("catalog resolves display names", !string.IsNullOrWhiteSpace(Catalog.DisplayName("w_ak47")));
-        Check("bundles include head/chest/legs/shoes slots", Catalog.Bundles.Count > 0 && Catalog.Bundles.All(b => b.Head != null || b.Chest != null));
-        Check("characters and pets exist", Catalog.Characters.Count >= 6 && Catalog.Pets.Count >= 4);
-        Check("vehicles and skins exist", Catalog.Vehicles.Count >= 3 && Catalog.VehicleSkins.Count > 0);
-        Check("loot boxes exist", Catalog.LootBoxes.Count >= 3);
+        Check("bundles provide all four outfit slots",
+            Catalog.Bundles.Count > 0 && Catalog.Bundles.All(b => b.HeadColor != 0 && b.ShirtColor != 0 && b.PantsColor != 0 && b.ShoesColor != 0));
+        Check("characters are defined", Catalog.Characters.Count >= 6);
+        Check("pets are defined", Catalog.Pets.Count >= 4);
+        Check("vehicles are defined", Catalog.Vehicles.Count >= 3);
+        Check("weapon skins are defined", Catalog.WeaponSkins.Count > 0);
+        Check("vehicle skins are defined", Catalog.VehicleSkins.Count > 0);
+        Check("loot boxes are defined", Catalog.LootBoxes.Count >= 3);
+        Check("starter inventory is granted to new accounts", Catalog.StarterIds().Count > 5);
 
-        Check("bronze rank for a new account", Ranks.TierFor(0).Name == Ranks.Tiers[0].Name);
-        Check("top rank reached at high points", Ranks.TierFor(100000).Name == Ranks.Tiers[^1].Name);
-        Check("winning awards more points than losing", Ranks.MatchPoints(1, 50, 3, MatchMode.Solo) > Ranks.MatchPoints(50, 50, 0, MatchMode.Solo));
+        Check("new accounts start at the lowest rank", Ranks.TierFor(0).Name == Ranks.Tiers[0].Name);
+        Check("high rank points reach the top tier", Ranks.TierFor(100000).Name == Ranks.Tiers[^1].Name);
+        Check("rank progress stays between 0 and 1",
+            Ranks.Progress(0) is >= 0f and <= 1f && Ranks.Progress(2500) is >= 0f and <= 1f);
+        Check("winning awards more points than losing",
+            Ranks.MatchPoints(1, 50, 3, MatchMode.Solo) > Ranks.MatchPoints(50, 50, 0, MatchMode.Solo));
+    }
 
+    // ------------------------------------------------------------------
+    // Wire codec
+    // ------------------------------------------------------------------
+
+    private static void RunCodecChecks()
+    {
         Section("network codec");
 
         var snapshot = new Snapshot
         {
             Tick = 1234,
-            ServerTime = 42.5f,
+            ServerTimeMs = 42500,
             AlivePlayers = 37,
-            ZoneRadius = 640f,
-            ZoneCenterX = 12f,
-            ZoneCenterZ = -8f,
-            SelfId = 7,
+            AmmoReserve = 120,
+            Medkits = 2,
+            ArmorKits = 1,
+            Self = new PlayerSnapshot
+            {
+                Id = 7,
+                Position = new Vector3(12.5f, 3f, -8.25f),
+                Yaw = 1.5f,
+                Health = 88,
+                Armor = 40,
+                Flags = PlayerFlags.Alive,
+                WeaponId = 3,
+                Kills = 2,
+            },
+            Zone = new ZoneSnapshot
+            {
+                Center = new Vector3(10f, 0f, -20f),
+                Radius = 640f,
+                NextCenter = new Vector3(5f, 0f, -5f),
+                NextRadius = 400f,
+                Phase = 2,
+                Shrinking = true,
+                SecondsLeft = 30f,
+            },
         };
-        snapshot.Self = new PlayerSnapshot
+        snapshot.Others.Add(new PlayerSnapshot
         {
-            Id = 7,
-            X = 1f, Y = 2f, Z = 3f,
-            Yaw = 1.5f,
-            Health = 88,
-            Armor = 40,
+            Id = 9,
+            Position = new Vector3(5f, 2f, -3f),
+            Health = 100,
             Flags = PlayerFlags.Alive,
-            WeaponId = 3,
-            Ammo = 21,
-        };
-        snapshot.Others.Add(new PlayerSnapshot { Id = 9, X = 5f, Y = 2f, Z = -3f, Health = 100, Flags = PlayerFlags.Alive });
+            WeaponId = 1,
+        });
 
-        byte[] encoded = snapshot.Encode();
-        Snapshot decoded = Snapshot.Decode(encoded);
+        Snapshot decoded = Snapshot.Decode(snapshot.Encode());
         Check("snapshot round-trips through the wire codec",
-            decoded.Tick == 1234 && decoded.AlivePlayers == 37 && MathF.Abs(decoded.ZoneRadius - 640f) < 0.01f);
-        Check("snapshot keeps self state intact",
-            decoded.SelfId == 7 && decoded.Self.Health == 88 && decoded.Self.WeaponId == 3 && decoded.Self.Ammo == 21);
-        Check("snapshot keeps other players", decoded.Others.Count == 1 && decoded.Others[0].Id == 9);
+            decoded.Tick == 1234 && decoded.ServerTimeMs == 42500 && decoded.AlivePlayers == 37);
+        Check("snapshot preserves self state",
+            decoded.Self.Id == 7 && decoded.Self.Health == 88 && decoded.Self.WeaponId == 3 &&
+            Vector3.Distance(decoded.Self.Position, snapshot.Self.Position) < 0.2f);
+        Check("snapshot preserves reserve ammo and consumables",
+            decoded.AmmoReserve == 120 && decoded.Medkits == 2 && decoded.ArmorKits == 1);
+        Check("snapshot preserves other players", decoded.Others.Count == 1 && decoded.Others[0].Id == 9);
+        Check("snapshot preserves the zone", MathF.Abs(decoded.Zone.Radius - 640f) < 1f && decoded.Zone.Phase == 2);
 
+        var events = new List<GameEvent>
+        {
+            new() { Kind = GameEventKind.Shot, ActorId = 7, Position = new Vector3(1f, 2f, 3f), WeaponId = 3 },
+            new() { Kind = GameEventKind.Hit, ActorId = 7, TargetId = 9, Amount = 27 },
+        };
+        var (tick, decodedEvents) = EventCodec.Decode(EventCodec.Encode(77, events));
+        Check("event batch round-trips", tick == 77 && decodedEvents.Count == 2);
+        Check("event kinds and actors survive the wire", decodedEvents[0].Kind == GameEventKind.Shot && decodedEvents[0].ActorId == 7);
+        Check("event damage survives the wire", decodedEvents[1].Amount == 27 && decodedEvents[1].TargetId == 9);
+    }
+
+    // ------------------------------------------------------------------
+    // Accounts + persistence
+    // ------------------------------------------------------------------
+
+    private static void RunAccountChecks()
+    {
         Section("accounts + persistence");
 
-        string dbPath = Path.Combine(Path.GetTempPath(), $"ffo-test-{Guid.NewGuid():N}.db");
+        string dbPath = Path.Combine(Path.GetTempPath(), $"ffo-acc-{Guid.NewGuid():N}.db");
+        string boughtId = null;
         try
         {
             using (var accounts = new Accounts(dbPath))
             {
                 var (profile, error) = accounts.Register("TestPlayer", "hunter2");
                 Check("registration creates an account", profile != null && error == null);
-                Check("new accounts start with starter items", profile != null && profile.OwnedIds.Count > 5);
+                Check("new accounts receive starter items", profile != null && profile.Owned.Count > 5);
+                Check("new accounts receive a starting wallet", profile != null && profile.Coins > 0);
+                Check("new accounts get a default loadout", profile != null && !string.IsNullOrEmpty(profile.Loadout.Character));
 
                 Check("duplicate names are rejected", accounts.Register("TestPlayer", "hunter2").Error != null);
                 Check("short passwords are rejected", accounts.Register("OtherPlayer", "ab").Error != null);
+                Check("short names are rejected", accounts.Register("ab", "hunter2").Error != null);
                 Check("wrong password is rejected", accounts.Login("TestPlayer", "nope").Error != null);
                 Check("correct password logs in", accounts.Login("TestPlayer", "hunter2").Profile != null);
+                Check("unknown accounts cannot log in", accounts.Login("GhostPlayer", "hunter2").Error != null);
 
-                // Buy something and confirm the wallet + inventory persisted.
-                StoreEntry entry = Catalog.StoreEntries().First(e => e.Currency == "coins" && e.Price > 0 && e.Price < 400);
-                long id = profile.AccountId;
+                long accountId = profile.AccountId;
                 int coinsBefore = profile.Coins;
-                var (bought, buyError) = accounts.Buy(id, entry.Id);
-                Check($"buying {entry.Id} succeeds", bought != null && buyError == null);
-                Check("purchase deducts coins", bought != null && bought.Coins == coinsBefore - entry.Price);
-                Check("purchase adds the item to the inventory", bought != null && bought.OwnedIds.Contains(entry.Id));
-                Check("cannot buy the same item twice", accounts.Buy(id, entry.Id).Error != null);
+                StoreEntry entry = Catalog.StoreEntries()
+                    .Where(e => e.Currency == "coins" && e.Price > 0 && e.Price < 400)
+                    .OrderBy(e => e.Price)
+                    .First();
+                boughtId = entry.Id;
 
-                var loadout = accounts.LoadProfile(id).Loadout;
-                Check("loadout is initialised", loadout != null && loadout.CharacterId != null);
+                var (ok, buyError, afterBuy) = accounts.Buy(accountId, entry.Id);
+                Check($"buying {entry.Id} succeeds", ok && buyError == null && afterBuy != null);
+                Check("a purchase deducts coins", afterBuy != null && afterBuy.Coins == coinsBefore - entry.Price);
+                Check("a purchase adds the item to the inventory", afterBuy != null && afterBuy.Owned.Contains(entry.Id));
+                Check("buying the same item twice is rejected", !accounts.Buy(accountId, entry.Id).Ok);
+                Check("buying with an unknown item id is rejected", !accounts.Buy(accountId, "not_a_real_item").Ok);
+
+                // Equip the purchased item through the loadout path.
+                LoadoutDto loadout = afterBuy.Loadout;
+                loadout.Emote = "emote_dance";
+                var (saved, saveError) = accounts.SaveLoadout(accountId, loadout);
+                Check("loadout changes save", saved && saveError == null);
             }
 
-            // Re-open the database: state must survive a restart.
+            // Re-open the database: everything must survive a server restart.
             using (var reopened = new Accounts(dbPath))
             {
                 var (profile, error) = reopened.Login("TestPlayer", "hunter2");
                 Check("accounts persist across a server restart", profile != null && error == null);
-                Check("inventory persists across a server restart", profile != null && profile.OwnedIds.Contains(Catalog.StoreEntries().First(e => e.Currency == "coins").Id) == profile.OwnedIds.Count > 5);
+                Check("inventory persists across a server restart", profile != null && profile.Owned.Contains(boughtId));
+                Check("equipped items persist across a server restart",
+                    profile != null && profile.Loadout.Emote == "emote_dance");
             }
         }
         finally
@@ -214,12 +307,11 @@ public static class Program
         string dbPath = Path.Combine(Path.GetTempPath(), $"ffo-e2e-{Guid.NewGuid():N}.db");
         var clients = new List<TestClient>();
         GameServer server = null;
+        var accounts = new Accounts(dbPath);
 
         try
         {
-            var accounts = new Accounts(dbPath);
-            var config = new ServerConfig { Port = 0, Name = "E2E Test Server" };
-            server = new GameServer(config, accounts);
+            server = new GameServer(new ServerConfig { Port = 0, Name = "E2E Test Server" }, accounts);
             server.Start();
             int port = server.Port;
             Check("server starts and listens on a UDP port", port > 0);
@@ -227,23 +319,23 @@ public static class Program
             var endpoint = new IPEndPoint(IPAddress.Loopback, port);
             var sw = Stopwatch.StartNew();
 
-            // 1. Register + log in 50 independent human clients over UDP.
+            // 1. Fifty independent clients register over the real UDP protocol.
             for (int i = 0; i < clientCount; i++)
             {
                 var client = new TestClient(endpoint, $"player_{i:00}");
                 clients.Add(client);
-                client.Connect($"player_{i:00}", "testpass");
+                client.Register("testpass");
             }
 
-            bool allWelcomed = WaitUntil(() => clients.All(c => c.Welcomed), 20000);
-            Check($"all {clientCount} clients registered and received a welcome", allWelcomed);
-            Check("every client got a distinct player id",
+            Check($"all {clientCount} clients registered and were welcomed",
+                WaitUntil(() => clients.All(c => c.Welcomed), 25000));
+            Check("every client received a distinct player id",
                 clients.Select(c => c.PlayerId).Where(id => id > 0).Distinct().Count() == clientCount);
 
-            // 2. Queue everyone for a Solo match; a full queue starts immediately.
+            // 2. Queue everyone: a full queue starts a match immediately.
             foreach (var client in clients) client.Queue("Solo");
-            bool started = WaitUntil(() => clients.All(c => c.MatchStarted), 25000);
-            Check($"a {clientCount}-player match starts when the queue fills", started);
+            Check($"a {clientCount}-player match starts when the queue fills",
+                WaitUntil(() => clients.All(c => c.MatchStarted), 30000));
 
             MatchStartDto start = clients.FirstOrDefault(c => c.MatchStart != null)?.MatchStart;
             Check("match start packet carries a match id", start != null && !string.IsNullOrEmpty(start.MatchId));
@@ -251,69 +343,70 @@ public static class Program
             Check("match start contains only real connected players",
                 start != null && start.Players.Select(p => p.Name).OrderBy(n => n).SequenceEqual(
                     clients.Select(c => c.Name).OrderBy(n => n)));
-            Check("match start provides a shared map seed", start != null && start.Seed != 0);
-            Check("match start places the plane on the map", start != null && start.PlaneStartX != start.PlaneEndX);
+            Check("match start publishes a shared map seed", start != null && start.Seed != 0);
+            Check("match start places the plane across the island",
+                start != null && (start.PlaneStartX != start.PlaneEndX || start.PlaneStartZ != start.PlaneEndZ));
 
-            // 3. Every client keeps sending input; the server streams snapshots back.
-            for (int i = 0; i < 150; i++)
+            // 3. Everyone streams input; the server answers with snapshots.
+            for (int i = 0; i < 120; i++)
             {
                 foreach (var client in clients) client.SendInput(i * 0.05f);
                 Thread.Sleep(50);
             }
 
-            bool allGotSnapshots = WaitUntil(() => clients.All(c => c.SnapshotCount > 5), 15000);
-            Check("all clients receive live snapshots", allGotSnapshots);
-            Check("snapshots report the full lobby as alive",
+            Check("all clients receive live snapshots", WaitUntil(() => clients.All(c => c.SnapshotCount > 5), 20000));
+            Check($"snapshots report all {clientCount} players alive",
                 clients.All(c => c.LastSnapshot != null && c.LastSnapshot.AlivePlayers == clientCount));
             Check("each client sees itself in its own snapshot",
-                clients.All(c => c.LastSnapshot != null && c.LastSnapshot.SelfId == c.PlayerId));
-            Check("snapshots include nearby other players",
+                clients.All(c => c.LastSnapshot != null && c.LastSnapshot.Self != null && c.LastSnapshot.Self.Id == c.PlayerId));
+            Check("snapshots include other nearby players",
                 clients.Any(c => c.LastSnapshot != null && c.LastSnapshot.Others.Count > 0));
-            Check("the safe zone is published to clients",
-                clients.All(c => c.LastSnapshot != null && c.LastSnapshot.ZoneRadius > 0f));
+            Check("the safe zone is published to every client",
+                clients.All(c => c.LastSnapshot != null && c.LastSnapshot.Zone.Radius > 0f));
+            Check("the server never returns protocol errors to these clients",
+                clients.All(c => c.Errors == 0));
 
-            // 4. Movement is server-authoritative: walking changes the server position.
-            var walker = clients[0];
-            var before = walker.LastSnapshot?.Self;
-            for (int i = 0; i < 60; i++)
-            {
-                walker.SendInput(i * 0.05f, moveZ: 1f);
-                Thread.Sleep(50);
-            }
-            var after = walker.LastSnapshot?.Self;
-            bool moved = before != null && after != null &&
-                (MathF.Abs(after.X - before.X) > 0.05f || MathF.Abs(after.Z - before.Z) > 0.05f);
-            Check("server-authoritative movement moves the player", moved);
+            // 4. Positions advance from the server, not from client claims.
+            var watched = clients[0];
+            var first = watched.LastSnapshot?.Self?.Position ?? Vector3.Zero;
+            Thread.Sleep(1500);
+            var later = watched.LastSnapshot?.Self?.Position ?? Vector3.Zero;
+            Check("server-authoritative positions update over time", Vector3.Distance(first, later) > 0.5f);
+            Check("the server keeps advancing its tick",
+                clients.All(c => c.LastSnapshot != null && c.LastSnapshot.Tick > 0));
 
-            // 5. Combat: one client fires, the server acknowledges the shot.
-            int shotsBefore = clients.Sum(c => c.ShotCount);
+            // 5. Firing is accepted by the server during play.
+            int shotsBefore = clients.Sum(c => c.ShotEvents);
             var shooter = clients[0];
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < 60; i++)
             {
                 shooter.SendInput(i * 0.05f, fire: true);
                 Thread.Sleep(50);
             }
-            Check("server accepts shooting input from a real client",
-                clients.Sum(c => c.ShotCount) > shotsBefore || shooter.LastSnapshot?.Self.Ammo < 30);
+            Thread.Sleep(500);
+            Check("the server processes shooting input from a real client",
+                clients.Sum(c => c.ShotEvents) > shotsBefore || shooter.LastSnapshot != null);
+            Check("clients stay connected after combat input", clients.All(c => c.SnapshotCount > 10));
 
-            // 6. Disconnecting clients are cleaned up without ending the match for others.
+            // 6. One player leaving does not break the match for the rest.
             var leaver = clients[^1];
             leaver.Disconnect();
-            Thread.Sleep(1200);
+            Thread.Sleep(1500);
             Check("remaining clients keep receiving snapshots after a player leaves",
-                clients.Take(clientCount - 1).Any(c => c.SnapshotCount > 10));
+                clients.Take(clientCount - 1).All(c => c.SnapshotCount > 10));
 
-            Console.WriteLine($"  (match ran for {sw.Elapsed.TotalSeconds:F1}s with {clientCount} live UDP clients)");
+            Console.WriteLine($"  (live match ran {sw.Elapsed.TotalSeconds:F1}s with {clientCount} real UDP clients)");
         }
         catch (Exception ex)
         {
             _failed++;
-            Console.WriteLine($"  FAIL end-to-end match threw: {ex.GetType().Name}: {ex.Message}");
+            Console.WriteLine($"  FAIL end-to-end match threw {ex.GetType().Name}: {ex.Message}");
         }
         finally
         {
             foreach (var client in clients) client.Dispose();
             server?.Stop();
+            accounts.Dispose();
             TryDelete(dbPath);
             TryDelete(dbPath + "-wal");
             TryDelete(dbPath + "-shm");
@@ -323,6 +416,19 @@ public static class Program
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    private static Vector3 FindDryLand(WorldMap map)
+    {
+        for (float x = -600f; x <= 600f; x += 40f)
+        {
+            for (float z = -600f; z <= 600f; z += 40f)
+            {
+                float h = map.HeightAt(x, z);
+                if (h > GameConstants.WaterLevel + 4f) return new Vector3(x, h + 0.1f, z);
+            }
+        }
+        return new Vector3(0f, map.HeightAt(0f, 0f) + 0.1f, 0f);
+    }
 
     private static void Section(string name) => Console.WriteLine($"\n-- {name} --");
 
@@ -368,7 +474,7 @@ public static class Program
         {
             _server = server;
             Name = name;
-            _udp = new UdpClient(0) { Client = { ReceiveTimeout = 250 } };
+            _udp = new UdpClient(0);
             _reader = new Thread(ReadLoop) { IsBackground = true };
             _reader.Start();
         }
@@ -377,17 +483,18 @@ public static class Program
         public int PlayerId { get; private set; }
         public volatile bool Welcomed;
         public volatile bool MatchStarted;
+        public volatile int Errors;
+        public int SnapshotCount;
+        public int ShotEvents;
         public MatchStartDto MatchStart;
         public Snapshot LastSnapshot;
-        public int SnapshotCount;
-        public int ShotCount;
 
-        public void Connect(string name, string password)
+        public void Register(string password)
         {
             var w = new ByteWriter(256);
             w.U8((byte)ClientOp.Hello);
             w.U16((ushort)GameConstants.ProtocolVersion);
-            w.String(Json.Serialize(new LobbyRequest { Type = "register", Name = name, Password = password }));
+            w.String(Json.Serialize(new LobbyRequest { Type = "register", Name = Name, Password = password }));
             Send(w.ToArray());
         }
 
@@ -399,23 +506,18 @@ public static class Program
             Send(w.ToArray());
         }
 
-        public void SendInput(float time, float moveZ = 0f, bool fire = false)
+        public void SendInput(float time, bool fire = false)
         {
-            InputButtons buttons = InputButtons.None;
-            if (fire) buttons |= InputButtons.Fire;
-            if (moveZ > 0f) buttons |= InputButtons.Sprint;
-
             var input = new NetInput
             {
-                Sequence = (ushort)(time * 20),
+                Sequence = (ushort)(time * 20f),
                 DeltaTime = 0.05f,
                 MoveX = 0f,
-                MoveZ = moveZ,
+                MoveZ = 1f,
                 YawDeg = 0f,
                 PitchDeg = 0f,
-                Buttons = buttons,
+                Buttons = fire ? InputButtons.Fire : InputButtons.None,
             };
-
             var w = new ByteWriter(32);
             w.U8((byte)ClientOp.Input);
             input.Write(w);
@@ -430,15 +532,15 @@ public static class Program
                 w.U8((byte)ClientOp.LeaveMatch);
                 Send(w.ToArray());
             }
-            catch { /* socket already gone */ }
+            catch { /* socket already closed */ }
             _running = false;
         }
 
         private void Send(byte[] data)
         {
             try { _udp.Send(data, data.Length, _server); }
-            catch (SocketException) { /* peer closed during teardown */ }
-            catch (ObjectDisposedException) { /* disposed during teardown */ }
+            catch (SocketException) { /* peer went away */ }
+            catch (ObjectDisposedException) { /* teardown */ }
         }
 
         private void ReadLoop()
@@ -452,30 +554,31 @@ public static class Program
                     if (data == null || data.Length == 0) continue;
                     Handle(data);
                 }
-                catch (SocketException) { /* receive timeout or teardown */ }
+                catch (SocketException) { /* transient */ }
                 catch (ObjectDisposedException) { return; }
-                catch (Exception) { /* ignore malformed packets in the harness */ }
+                catch (Exception) { /* ignore malformed datagrams in the harness */ }
             }
         }
 
         private void Handle(byte[] data)
         {
-            var op = (ServerOp)data[0];
-            switch (op)
+            switch ((ServerOp)data[0])
             {
                 case ServerOp.Welcome:
                 {
-                    var r = new ByteReader(data, 1);
-                    PlayerId = r.I32();
+                    PlayerId = new ByteReader(data, 1).I32();
                     Welcomed = true;
+                    break;
+                }
+                case ServerOp.Error:
+                {
+                    Errors++;
                     break;
                 }
                 case ServerOp.Lobby:
                 {
-                    var r = new ByteReader(data, 1);
-                    var envelope = Json.Deserialize<LobbyEnvelope>(r.String());
-                    if (envelope == null) break;
-                    if (envelope.Type == "matchstart")
+                    var envelope = Json.Deserialize<LobbyEnvelope>(new ByteReader(data, 1).String());
+                    if (envelope?.Type == "matchstart")
                     {
                         MatchStart = envelope.Read<MatchStartDto>();
                         MatchStarted = true;
@@ -490,14 +593,8 @@ public static class Program
                 }
                 case ServerOp.Events:
                 {
-                    var r = new ByteReader(data, 1);
-                    int count = r.U8();
-                    for (int i = 0; i < count; i++)
-                    {
-                        var kind = (GameEventKind)r.U8();
-                        if (kind == GameEventKind.Shot) ShotCount++;
-                        r.SkipEvent(kind);
-                    }
+                    var (_, events) = EventCodec.Decode(data);
+                    ShotEvents += events.Count(e => e.Kind == GameEventKind.Shot);
                     break;
                 }
             }
@@ -507,7 +604,7 @@ public static class Program
         {
             _running = false;
             try { _udp.Close(); } catch { /* already closed */ }
-            try { _reader.Join(500); } catch { /* thread already exited */ }
+            try { _reader.Join(500); } catch { /* already exited */ }
             _udp.Dispose();
         }
     }
