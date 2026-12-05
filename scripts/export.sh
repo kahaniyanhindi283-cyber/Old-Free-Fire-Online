@@ -4,6 +4,7 @@
 #   ./scripts/export.sh all       # Windows .exe + Android .apk (default)
 #   ./scripts/export.sh windows
 #   ./scripts/export.sh android
+#   ./scripts/export.sh play      # signed .aab for Google Play (docs/PLAY_STORE.md)
 #
 # Requires a Godot 4.4 .NET build with matching export templates installed:
 #   GODOT=/path/to/Godot_v4.4.1-stable_mono_linux.x86_64 ./scripts/export.sh all
@@ -75,11 +76,37 @@ export_android() {
   ls -lh build/android
 }
 
+export_play() {
+  echo "== exporting Android App Bundle for Google Play (arm64-v8a, release-signed)"
+  local var
+  for var in ANDROID_KEYSTORE_PATH ANDROID_KEY_ALIAS ANDROID_KEYSTORE_PASSWORD PLAY_VERSION_CODE; do
+    if [ -z "${!var:-}" ]; then
+      echo "export.sh: $var is not set — see docs/PLAY_STORE.md section 2" >&2
+      exit 2
+    fi
+  done
+  # Patches the "Android (Play)" preset and writes the git-ignored credential
+  # store; passwords never touch a tracked file.
+  node scripts/play/prepare_preset.mjs
+  mkdir -p build/play
+  "$GODOT_BIN" --headless --path game --install-android-build-template || true
+  "$GODOT_BIN" --headless --path game \
+    --export-release "Android (Play)" "$PWD/build/play/OldFreeFireOnline.aab"
+  ls -lh build/play
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum build/play/OldFreeFireOnline.aab
+  else
+    shasum -a 256 build/play/OldFreeFireOnline.aab
+  fi
+  echo "== upload this .aab to Play Console (docs/PLAY_STORE.md section 5)"
+}
+
 case "$TARGET" in
   windows) export_windows ;;
   android) export_android ;;
+  play)    export_play ;;
   all)     export_windows; export_android ;;
-  *) echo "export.sh: unknown target '$TARGET' (windows|android|all)" >&2; exit 2 ;;
+  *) echo "export.sh: unknown target '$TARGET' (windows|android|play|all)" >&2; exit 2 ;;
 esac
 
 echo "== done"
