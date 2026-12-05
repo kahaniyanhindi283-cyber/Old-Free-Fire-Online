@@ -150,7 +150,7 @@ public static class Program
         Check("weapon skins are defined", Catalog.WeaponSkins.Count > 0);
         Check("vehicle skins are defined", Catalog.VehicleSkins.Count > 0);
         Check("loot boxes are defined", Catalog.LootBoxes.Count >= 3);
-        Check("starter inventory is granted to new accounts", Catalog.StarterIds().Count > 5);
+        Check("starter inventory is granted to new accounts", Catalog.StarterIds().Count() > 5);
 
         Check("new accounts start at the lowest rank", Ranks.TierFor(0).Name == Ranks.Tiers[0].Name);
         Check("high rank points reach the top tier", Ranks.TierFor(100000).Name == Ranks.Tiers[^1].Name);
