@@ -20,6 +20,8 @@ server/data/*.db-*
 # Play signing material — NEVER commit (CI injects it from repository secrets)
 *.keystore
 *.jks
+keystore.b64
+*.b64
 keystore.properties
 game/.godot/export_credentials.cfg
 
