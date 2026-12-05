@@ -1,0 +1,12 @@
+<Project>
+
+  <!--
+    Generate NuGet lock files for every project in the repository so that
+    dependency review and reproducible restores work across server, tests and
+    the Godot client (which shares the same package graph).
+  -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+</Project>
