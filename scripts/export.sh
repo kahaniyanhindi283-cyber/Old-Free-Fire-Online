@@ -91,12 +91,12 @@ export_play() {
   mkdir -p build/play
   "$GODOT_BIN" --headless --path game --install-android-build-template || true
   "$GODOT_BIN" --headless --path game \
-    --export-release "Android (Play)" "$PWD/build/play/OldFreeFireOnline.aab"
+    --export-release "Android (Play)" "$PWD/build/play/IslandRoyale.aab"
   ls -lh build/play
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum build/play/OldFreeFireOnline.aab
+    sha256sum build/play/IslandRoyale.aab
   else
-    shasum -a 256 build/play/OldFreeFireOnline.aab
+    shasum -a 256 build/play/IslandRoyale.aab
   fi
   echo "== upload this .aab to Play Console (docs/PLAY_STORE.md section 5)"
 }
