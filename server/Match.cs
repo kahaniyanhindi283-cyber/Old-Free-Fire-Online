@@ -152,7 +152,7 @@ public sealed class MatchPlayer
         get
         {
             byte id = Weapons[Math.Clamp(ActiveSlot, 0, Weapons.Length - 1)];
-            return Weapons.IsValid(id) ? Weapons.Get(id) : default;
+            return FFO.Shared.Weapons.IsValid(id) ? FFO.Shared.Weapons.Get(id) : default;
         }
     }
 
@@ -439,7 +439,7 @@ public sealed class Match
         if ((input.Flags & InputButtons.Interact) != 0) Interact(player);
         if ((input.Flags & InputButtons.DeployChute) != 0) DeployChute(player);
         if ((input.Flags & InputButtons.VehicleExit) != 0) ExitVehicle(player);
-        if ((input.Flags & InputButtons.Fire) != 0) TryFire(player, Sim.Geo(input.YawDeg, player.Body.Pitch));
+        if ((input.Flags & InputButtons.Fire) != 0) TryFire(player, Geo.Direction(input.YawDeg, player.Body.Pitch));
 
         player.LastMoveX = input.MoveXF;
         player.LastMoveZ = input.MoveZF;
@@ -970,7 +970,7 @@ public sealed class Match
         });
     }
 
-    private void CheckWin()
+    public void CheckWin()
     {
         if (Ended) return;
         RecomputeTeams();
