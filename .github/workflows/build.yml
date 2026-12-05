@@ -243,8 +243,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          PLAY_VERSION_CODE: ${{ github.run_number }}
-          PLAY_VERSION_NAME: 1.0.${{ github.run_number }}
+          PLAY_VERSION_CODE: ${{ vars.PLAY_VERSION_CODE || github.run_number }}
+          PLAY_VERSION_NAME: ${{ vars.PLAY_VERSION_NAME || format('1.0.{0}', github.run_number) }}
         run: |
           set -euo pipefail
           # Godot also honours these for headless signing; belt and braces.
