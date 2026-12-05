@@ -60,7 +60,7 @@ public sealed class ZoneState
         Shrinking = false;
         _startCenter = mapCenter;
         _startRadius = InitialRadius;
-        _rng = new Rng(seed ^ 0xZ0NE);
+        _rng = new Rng(seed ^ 0x20A1E);
     }
 
     private Rng _rng;
