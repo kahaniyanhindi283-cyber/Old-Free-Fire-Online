@@ -1,11 +1,13 @@
 name: build
 
-# Builds every shippable artifact of Old Free Fire Online:
+# Builds every shippable artifact of Island Royale (formerly "Old Free Fire Online"):
 #   * dedicated server (framework-dependent, linux-x64)
 #   * Windows PC client (.exe + .pck)
-#   * Android client (APK, arm64-v8a)
+#   * Android client (APK, arm64-v8a) for sideloading/testing
+#   * Android App Bundle (.aab) signed with the Play upload key — see docs/PLAY_STORE.md
 # and runs the 89-check integration suite (real 50-client UDP match) on every push.
 #
+# The Play job only runs once the signing secrets exist (jobs.signing-check).
 # Godot 4 cannot export C# projects to the web, so there is no web artifact here.
 
 on:
@@ -18,6 +20,7 @@ env:
   GODOT_RELEASE: 4.4.1-stable
   GODOT_TEMPLATES_DIR: 4.4.1.stable.mono
   DOTNET_VERSION: 8.0.x
+  GODOT_BIN: /tmp/godot/Godot_v4.4.1-stable_mono_linux.x86_64
 
 jobs:
   server:
@@ -45,7 +48,7 @@ jobs:
           path: out/server
 
   client:
-    name: Client exports (Windows + Android)
+    name: Client exports (Windows + Android APK)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +69,7 @@ jobs:
           BASE="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
           curl -fsSL -o /tmp/godot.zip "${BASE}/Godot_v${GODOT_RELEASE}_mono_linux_x86_64.zip"
           unzip -q /tmp/godot.zip -d /tmp/godot
-          chmod +x "/tmp/godot/Godot_v${GODOT_RELEASE}_mono_linux.x86_64"
+          chmod +x "$GODOT_BIN"
           echo "/tmp/godot" >> "$GITHUB_PATH"
 
           curl -fsSL -o /tmp/templates.tpz "${BASE}/Godot_v${GODOT_RELEASE}_mono_export_templates.tpz"
@@ -79,14 +82,14 @@ jobs:
 
       - name: Import project (headless)
         run: |
-          Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game --import || true
-          Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game --import
+          "$GODOT_BIN" --headless --path game --import || true
+          "$GODOT_BIN" --headless --path game --import
 
       - name: Export Windows Desktop build
         run: |
           set -euo pipefail
           mkdir -p build/windows
-          Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game \
+          "$GODOT_BIN" --headless --path game \
             --export-release "Windows Desktop" "$PWD/build/windows/OldFreeFireOnline.exe"
 
       - uses: actions/upload-artifact@v4
@@ -119,16 +122,177 @@ jobs:
           EOF
 
       - name: Install Android build template
-        run: Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game --install-android-build-template
+        run: "$GODOT_BIN" --headless --path game --install-android-build-template
 
       - name: Export Android APK (arm64-v8a, debug-signed)
         run: |
           set -euo pipefail
           mkdir -p build/android
-          Godot_v${GODOT_RELEASE}_mono_linux.x86_64 --headless --path game \
+          "$GODOT_BIN" --headless --path game \
             --export-debug "Android" "$PWD/build/android/OldFreeFireOnline.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ffo-client-android
           path: build/android
+
+  signing-check:
+    name: Play signing key present?
+    runs-on: ubuntu-latest
+    outputs:
+      signing: ${{ steps.check.outputs.signing }}
+      upload: ${{ steps.check.outputs.upload }}
+    steps:
+      - id: check
+        name: Inspect repository secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            echo "signing=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signing=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Play bundle skipped::Add ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_PASSWORD to build a signed .aab (docs/PLAY_STORE.md)."
+          fi
+          if [ -n "${PLAY_JSON:-}" ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  play:
+    name: Play Store AAB (signed)
+    needs: signing-check
+    if: needs.signing-check.outputs.signing == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Godot (.NET build) and matching export templates
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
+          curl -fsSL -o /tmp/godot.zip "${BASE}/Godot_v${GODOT_RELEASE}_mono_linux_x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x "$GODOT_BIN"
+          echo "/tmp/godot" >> "$GITHUB_PATH"
+
+          curl -fsSL -o /tmp/templates.tpz "${BASE}/Godot_v${GODOT_RELEASE}_mono_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}"
+
+      - name: Install Android SDK (platform 35 + build-tools for target SDK 35)
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform 35 and build tools
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Install .NET Android workload (required by Godot's Gradle build)
+        run: dotnet workload install android
+
+      - name: Configure Godot editor settings (SDK + JDK paths)
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+
+      - name: Compile C# scripts
+        run: dotnet build game/FreeFireOnline.csproj -c Release
+
+      - name: Import project (headless)
+        run: |
+          "$GODOT_BIN" --headless --path game --import || true
+          "$GODOT_BIN" --headless --path game --import
+
+      - name: Install Android build template
+        run: "$GODOT_BIN" --headless --path game --install-android-build-template
+
+      - name: Decode upload keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          test -s "$RUNNER_TEMP/upload.keystore"
+
+      - name: Inject signing + version code into the export preset
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.keystore
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PLAY_VERSION_CODE: ${{ github.run_number }}
+          PLAY_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          # Godot also honours these for headless signing; belt and braces.
+          {
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$ANDROID_KEYSTORE_PATH"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$ANDROID_KEY_ALIAS"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+          python3 scripts/play/prepare_preset.py
+
+      - name: Export signed App Bundle (.aab)
+        run: |
+          set -euo pipefail
+          mkdir -p build/play
+          "$GODOT_BIN" --headless --path game \
+            --export-release "Android (Play)" "$PWD/build/play/IslandRoyale.aab"
+          ls -lh build/play
+
+      - name: Verify the bundle is a Play-acceptable AAB
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/bundletool.jar \
+            https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+          java -jar /tmp/bundletool.jar dump manifest --bundle build/play/IslandRoyale.aab > /tmp/manifest.xml
+          echo "--- manifest ---"
+          grep -Eo 'package="[^"]+"|versionCode="[^"]+"|targetSdkVersion="[^"]+"|minSdkVersion="[^"]+"' /tmp/manifest.xml | sort -u
+          grep -q 'package="com.islandroyale.lastdrop"' /tmp/manifest.xml
+          grep -q 'targetSdkVersion="35"' /tmp/manifest.xml
+          # 64-bit requirement: Play rejects bundles without an arm64-v8a slice.
+          unzip -l build/play/IslandRoyale.aab | grep -q 'base/lib/arm64-v8a/'
+          echo "OK: package, target SDK 35 and arm64-v8a slice verified"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffo-play-aab
+          path: build/play/IslandRoyale.aab
+
+      - name: Prepare "what's new" notes for the Play track
+        run: |
+          set -euo pipefail
+          mkdir -p build/whatsnew
+          cp play/changelog.txt "build/whatsnew/${{ github.run_number }}.txt"
+
+      - name: Upload to Google Play (internal track)
+        if: needs.signing-check.outputs.upload == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.islandroyale.lastdrop
+          releaseFiles: build/play/IslandRoyale.aab
+          track: internal
+          status: completed
+          whatsNewDirectory: build/whatsnew
