@@ -122,7 +122,8 @@ jobs:
           EOF
 
       - name: Install Android build template
-        run: "$GODOT_BIN" --headless --path game --install-android-build-template
+        run: |
+          "$GODOT_BIN" --headless --path game --install-android-build-template
 
       - name: Export Android APK (arm64-v8a, debug-signed)
         run: |
@@ -225,7 +226,8 @@ jobs:
           "$GODOT_BIN" --headless --path game --import
 
       - name: Install Android build template
-        run: "$GODOT_BIN" --headless --path game --install-android-build-template
+        run: |
+          "$GODOT_BIN" --headless --path game --install-android-build-template
 
       - name: Decode upload keystore
         env:
