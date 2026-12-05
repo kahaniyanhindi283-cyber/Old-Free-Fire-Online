@@ -251,7 +251,7 @@ jobs:
             echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$ANDROID_KEY_ALIAS"
             echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
           } >> "$GITHUB_ENV"
-          python3 scripts/play/prepare_preset.py
+          node scripts/play/prepare_preset.mjs
 
       - name: Export signed App Bundle (.aab)
         run: |
