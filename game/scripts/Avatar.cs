@@ -143,19 +143,14 @@ public partial class Avatar : Node3D
         if (_body != null)
         {
             var state = (PlayerState)snap.State;
-            float heightScale = 1f;
-            float yOffset = 0f;
-
-            switch (state)
+            float heightScale = state switch
             {
-                case PlayerState.Crouch:
-                case PlayerState.Prone:
-                    heightScale = 0.62f;
-                    break;
-                case PlayerState.Freefall:
-                    heightScale = 0.85f;
-                    break;
-            }
+                PlayerState.Freefall => 0.85f,
+                PlayerState.Downed => 0.5f,
+                PlayerState.Dead => 0.5f,
+                _ => 1f,
+            };
+            const float yOffset = 0f;
 
             _body.Scale = new Vector3(1f, heightScale, 1f);
             _body.Position = new Vector3(0, yOffset, 0);
