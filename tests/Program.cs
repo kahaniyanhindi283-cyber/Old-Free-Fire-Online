@@ -458,6 +458,9 @@ public static class Program
         while (sw.ElapsedMilliseconds < timeoutMs)
         {
             if (condition()) return true;
+            // Real clients ping while waiting; without it the server would prune idle sessions.
+            if (keepAlive != null)
+                foreach (var client in keepAlive) client.Ping();
             Thread.Sleep(25);
         }
         return condition();
