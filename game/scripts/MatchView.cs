@@ -339,8 +339,7 @@ public partial class MatchView : Node3D
             string text = e.Kind switch
             {
                 GameEventKind.Kill => $"{actor} eliminated {target}",
-                GameEventKind.Knock => $"{actor} knocked down {target}",
-                GameEventKind.ZoneDamage => "",
+                GameEventKind.Downed => $"{actor} knocked down {target}",
                 GameEventKind.ZonePhase => "Safe zone is closing",
                 _ => "",
             };
