@@ -167,3 +167,79 @@ public sealed class ErrorDto
     public byte Code { get; set; }
     public string Message { get; set; } = "";
 }
+
+/// <summary>One request/response envelope for lobby traffic over the UDP session.</summary>
+public sealed class LobbyRequest
+{
+    public string Type { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Password { get; set; } = "";
+    public string ItemId { get; set; } = "";
+    public string Code { get; set; } = "";
+    public string Mode { get; set; } = "";
+    public string Text { get; set; } = "";
+    public LoadoutDto Loadout { get; set; }
+}
+
+public sealed class LobbyEnvelope
+{
+    public string Type { get; set; } = "";
+    public bool Ok { get; set; }
+    public string Message { get; set; } = "";
+    public string Payload { get; set; } = "";
+
+    public static LobbyEnvelope Make<T>(string type, T payload, bool ok = true, string message = "")
+    {
+        return new LobbyEnvelope
+        {
+            Type = type,
+            Ok = ok,
+            Message = message,
+            Payload = payload == null ? "" : Json.Serialize(payload),
+        };
+    }
+
+    public T Read<T>() => Json.Deserialize<T>(Payload);
+}
+
+public sealed class MatchPlayerDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public byte Team { get; set; }
+    public string Character { get; set; } = "";
+    public string Bundle { get; set; } = "";
+    public string Pet { get; set; } = "";
+    public string WeaponSkin { get; set; } = "";
+    public string Parachute { get; set; } = "";
+    public string Backpack { get; set; } = "";
+    public string Emote { get; set; } = "";
+    public int RankPoints { get; set; }
+    public bool Self { get; set; }
+}
+
+public sealed class MatchStartDto
+{
+    public string MatchId { get; set; } = "";
+    public string Mode { get; set; } = "Solo";
+    public int Seed { get; set; }
+    public float Countdown { get; set; }
+    public float PlaneStartX { get; set; }
+    public float PlaneStartZ { get; set; }
+    public float PlaneEndX { get; set; }
+    public float PlaneEndZ { get; set; }
+    public int TeamSize { get; set; } = 1;
+    public List<MatchPlayerDto> Players { get; set; } = new();
+}
+
+public sealed class ServerInfoDto
+{
+    public string Name { get; set; } = "";
+    public string Version { get; set; } = "";
+    public int Online { get; set; }
+    public int Accounts { get; set; }
+    public int Matches { get; set; }
+    public int UptimeSeconds { get; set; }
+    public bool RegistrationOpen { get; set; } = true;
+    public List<QueueStatusDto> Queues { get; set; } = new();
+}
