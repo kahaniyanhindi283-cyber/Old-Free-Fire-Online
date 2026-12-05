@@ -277,11 +277,17 @@ public static class Program
                 Check("buying the same item twice is rejected", boughtId != null && !accounts.Buy(accountId, boughtId).Ok);
                 Check("buying with an unknown item id is rejected", !accounts.Buy(accountId, "not_a_real_item").Ok);
 
-                // Equip the purchased item through the loadout path.
+                // Equip an item the account actually owns (the purchase above) plus an unowned
+                // emote, which the server must refuse to store.
                 LoadoutDto loadout = afterBuy?.Loadout ?? new LoadoutDto();
+                loadout.WeaponSkin = boughtId;
                 loadout.Emote = "emote_dance";
                 var (saved, saveError) = accounts.SaveLoadout(accountId, loadout);
                 Check("loadout changes save", saved && saveError == null);
+                var (afterEquip, _) = accounts.Login("TestPlayer", "hunter2");
+                Check("an owned item can be equipped", afterEquip != null && afterEquip.Loadout.WeaponSkin == boughtId);
+                Check("an unowned item cannot be equipped",
+                    afterEquip != null && afterEquip.Loadout.Emote != "emote_dance");
             }
 
             // Re-open the database: everything must survive a server restart.
@@ -291,7 +297,7 @@ public static class Program
                 Check("accounts persist across a server restart", profile != null && error == null);
                 Check("inventory persists across a server restart", profile != null && boughtId != null && profile.Owned.Contains(boughtId));
                 Check("equipped items persist across a server restart",
-                    profile != null && profile.Loadout.Emote == "emote_dance");
+                    profile != null && boughtId != null && profile.Loadout.WeaponSkin == boughtId);
             }
         }
         finally
