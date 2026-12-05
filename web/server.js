@@ -8,7 +8,7 @@ const path = require('node:path');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
 const ROOT = path.join(__dirname, 'public');
-const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'support@islandroyale.example';
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'a98567004@gmail.com';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
