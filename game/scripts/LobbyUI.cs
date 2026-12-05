@@ -51,6 +51,7 @@ public partial class LobbyUI : CanvasLayer
     private string _pendingAuth;
     private float _toastTimer;
     private bool _searching;
+    private bool _socketOpen;
 
     public override void _Ready()
     {
@@ -196,6 +197,7 @@ public partial class LobbyUI : CanvasLayer
         signOut.Pressed += () =>
         {
             Client.Disconnect();
+            _socketOpen = false;
             ShowLogin();
         };
         top.AddChild(signOut);
@@ -346,7 +348,7 @@ public partial class LobbyUI : CanvasLayer
         _pendingAuth = register ? "register" : "login";
         _loginStatus.Text = "Connecting to server...";
 
-        if (!Client.Connected)
+        if (!_socketOpen)
         {
             int port = int.TryParse(_portEdit.Text.Trim(), out int parsed) ? parsed : 27015;
             Error err = Client.Connect(_hostEdit.Text.Trim(), port);
@@ -354,6 +356,10 @@ public partial class LobbyUI : CanvasLayer
             {
                 _loginStatus.Text = $"Cannot open socket: {err}";
                 _pendingAuth = null;
+            }
+            else
+            {
+                _socketOpen = true;
             }
         }
         else
@@ -403,6 +409,8 @@ public partial class LobbyUI : CanvasLayer
 
     private void OnSocketLost(GameClient client)
     {
+        _socketOpen = false;
+        _pendingAuth = null;
         Toast("Disconnected from the server");
         ShowLogin();
         _loginStatus.Text = "Connection lost. Sign in again.";
@@ -847,7 +855,7 @@ public partial class LobbyUI : CanvasLayer
             if (_toastTimer <= 0f) _toastPanel.Visible = false;
         }
 
-        if (_lobbyPanel.Visible && Client.Connected)
+        if (_lobbyPanel.Visible && Client.LoggedIn)
         {
             _statusLine.Text =
                 $"Server: {Client.ServerName} v{Client.ServerVersion}  •  {Client.PingMs} ms  •  " +
