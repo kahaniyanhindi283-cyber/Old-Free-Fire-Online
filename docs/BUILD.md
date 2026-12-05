@@ -19,6 +19,37 @@ Two artifacts matter: the **dedicated server** (Linux/Windows, headless) and the
 
 ---
 
+## 0. Automated builds (no local Godot needed)
+
+Two ways to produce the packages without opening the editor:
+
+**GitHub Actions** — [`.github/workflows/build.yml`](../.github/workflows/build.yml) runs on every
+push to `appjet`/`main`, or manually via *Actions → build → Run workflow*. It uploads three
+artifacts:
+
+| Artifact | Contents |
+| --- | --- |
+| `ffo-server-linux-x64` | published dedicated server (`Server.dll`, framework-dependent) |
+| `ffo-client-windows` | `OldFreeFireOnline.exe` + `OldFreeFireOnline.pck` |
+| `ffo-client-android` | `OldFreeFireOnline.apk` (arm64-v8a) |
+
+The same workflow runs the integration suite — a real 50-client UDP match — so a red run means the
+networking layer broke, not just the packaging. The CI APK is **debug-signed** with a throwaway
+keystore: `adb install -r` it directly, and re-sign with your own keystore for store distribution.
+
+**Local one-liner** — with a Godot 4.4 .NET build and matching export templates installed:
+
+```bash
+GODOT=/path/to/Godot_v4.4.1-stable_mono_linux.x86_64 ./scripts/export.sh all
+./scripts/export.sh windows     # build/windows/OldFreeFireOnline.exe
+./scripts/export.sh android     # build/android/OldFreeFireOnline.apk
+```
+
+The script compiles the C# scripts, imports assets headlessly and exports with the presets already
+committed in `game/export_presets.cfg`.
+
+---
+
 ## 1. Server
 
 ### Run locally
