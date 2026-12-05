@@ -17,6 +17,20 @@ server/data/*.db
 server/data/*.db-*
 *.log
 
+# Play signing material — NEVER commit (CI injects it from repository secrets)
+*.keystore
+*.jks
+keystore.properties
+game/.godot/export_credentials.cfg
+
+# Export outputs
+build/
+*.apk
+*.aab
+
+# Node (store site)
+node_modules/
+
 # OS
 .DS_Store
 Thumbs.db
