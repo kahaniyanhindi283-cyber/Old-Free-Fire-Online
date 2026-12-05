@@ -1,0 +1,14 @@
+{
+  "name": "island-royale-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Public store pages (privacy policy + landing) for the Island Royale Android game. The game client itself is a native Godot/Android build.",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node web/server.js",
+    "check": "node --check web/server.js && node --check scripts/play/prepare_preset.mjs"
+  }
+}
