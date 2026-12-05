@@ -14,6 +14,7 @@ public static class GameConstants
     public const int SnapshotRate = 10;                 // snapshots / second sent to clients
     public const int MaxPacketSize = 1400;
     public const int SessionTimeoutMs = 10000;
+    public const float SessionTimeoutSeconds = SessionTimeoutMs / 1000f;
     public const int QueueTimeoutMs = 180000;
 
     // --- Match rules ------------------------------------------------------

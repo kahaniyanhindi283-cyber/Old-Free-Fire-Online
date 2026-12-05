@@ -896,14 +896,7 @@ public sealed class GameServer
         if (text.Length > 140) text = text[..140];
 
         var chat = new ChatDto { From = session.Name, Text = text, Channel = "global" };
-        byte[] payload = LobbyEnvelope.Make("chat", chat).Payload is string p
-            ? System.Text.Encoding.UTF8.GetBytes(Json.Serialize(LobbyEnvelope.Make("chat", chat)))
-            : Array.Empty<byte>();
-
-        var w = new ByteWriter(256);
-        w.U8((byte)ServerOp.Lobby);
-        w.String(System.Text.Encoding.UTF8.GetString(payload), 512);
-        byte[] packet = w.ToArray();
+        byte[] packet = BuildLobbyPacket(Json.Serialize(LobbyEnvelope.Make("chat", chat)));
 
         foreach (var other in _sessions.Values) Send(other.End, packet);
     }
@@ -953,6 +946,21 @@ public sealed class GameServer
         try { _udp.Send(data, data.Length, to); }
         catch (SocketException) { /* transient: peer unreachable */ }
         catch (ObjectDisposedException) { /* shutting down */ }
+    }
+
+    /// <summary>Wraps a lobby envelope in a ServerOp.Lobby packet and sends it.</summary>
+    private void Send(IPEndPoint to, LobbyEnvelope envelope)
+    {
+        if (to == null || envelope == null) return;
+        Send(to, BuildLobbyPacket(Json.Serialize(envelope)));
+    }
+
+    private static byte[] BuildLobbyPacket(string json)
+    {
+        var w = new ByteWriter(512);
+        w.U8((byte)ServerOp.Lobby);
+        w.String(json, 4096);
+        return w.ToArray();
     }
 
     private void SendError(IPEndPoint to, byte code, string message)
