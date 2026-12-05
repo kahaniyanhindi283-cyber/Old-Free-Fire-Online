@@ -293,20 +293,20 @@ public partial class Hud : CanvasLayer
         draw.DrawRect(new Rect2(0, 0, size, size), new Color(0.06f, 0.12f, 0.16f, 0.75f));
         draw.DrawRect(new Rect2(0, 0, size, size), new Color(0.5f, 0.7f, 0.8f, 0.5f), filled: false, width: 1.5f);
 
-        Vector2 Map(FFO.Shared.WorldMap _unused, float x, float z) => new(
+        Vector2 Map(float x, float z) => new(
             (x / GameConstants.MapHalfSize * 0.5f + 0.5f) * size,
             (z / GameConstants.MapHalfSize * 0.5f + 0.5f) * size);
 
         if (_snapshot?.Zone != null)
         {
             var zone = _snapshot.Zone;
-            Vector2 c = Map(null, zone.Center.X, zone.Center.Z);
+            Vector2 c = Map(zone.Center.X, zone.Center.Z);
             float r = zone.Radius / (GameConstants.MapHalfSize * 2f) * size;
             draw.DrawArc(c, r, 0, Mathf.Tau, 48, new Color(0.35f, 0.85f, 1f, 0.9f), 2f);
 
             if (zone.NextRadius > 0)
             {
-                Vector2 nc = Map(null, zone.NextCenter.X, zone.NextCenter.Z);
+                Vector2 nc = Map(zone.NextCenter.X, zone.NextCenter.Z);
                 float nr = zone.NextRadius / (GameConstants.MapHalfSize * 2f) * size;
                 draw.DrawArc(nc, nr, 0, Mathf.Tau, 48, new Color(1f, 1f, 1f, 0.55f), 1.5f);
             }
@@ -317,11 +317,11 @@ public partial class Hud : CanvasLayer
             foreach (var other in _snapshot.Others)
             {
                 if (!other.Alive) continue;
-                Vector2 p = Map(null, other.Position.X, other.Position.Z);
+                Vector2 p = Map(other.Position.X, other.Position.Z);
                 draw.DrawCircle(p, 2.2f, new Color(0.9f, 0.35f, 0.3f, 0.95f));
             }
 
-            Vector2 me = Map(null, _snapshot.Self.Position.X, _snapshot.Self.Position.Z);
+            Vector2 me = Map(_snapshot.Self.Position.X, _snapshot.Self.Position.Z);
             draw.DrawCircle(me, 3.4f, new Color(0.45f, 1f, 0.45f, 1f));
         }
     }
