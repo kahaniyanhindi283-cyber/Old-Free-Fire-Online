@@ -170,7 +170,7 @@ public sealed class GameClient : IDisposable
             case ServerOp.Lobby:
             {
                 var r = new ByteReader(data, 1);
-                var envelope = Json.Deserialize<LobbyEnvelope>(r.String());
+                var envelope = FFO.Shared.Json.Deserialize<LobbyEnvelope>(r.String());
                 if (envelope == null) break;
                 ApplyEnvelope(envelope);
                 LobbyMessage?.Invoke(envelope.Type ?? "", envelope);
@@ -255,7 +255,7 @@ public sealed class GameClient : IDisposable
         var w = new ByteWriter(512);
         w.U8((byte)ClientOp.Hello);
         w.U16((ushort)GameConstants.ProtocolVersion);
-        w.String(Json.Serialize(request));
+        w.String(FFO.Shared.Json.Serialize(request));
         Put(w.ToArray());
     }
 
@@ -325,7 +325,7 @@ public sealed class GameClient : IDisposable
     {
         var w = new ByteWriter(768);
         w.U8((byte)ClientOp.Lobby);
-        w.String(Json.Serialize(request));
+        w.String(FFO.Shared.Json.Serialize(request));
         Put(w.ToArray());
     }
 
