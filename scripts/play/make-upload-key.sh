@@ -49,9 +49,20 @@ command -v keytool >/dev/null 2>&1 || fail \
 # --- refuse to write signing material into the repository -------------------
 REPO_ROOT="$(git -C "$(dirname "$0")/../.." rev-parse --show-toplevel 2>/dev/null || true)"
 if [ -n "$REPO_ROOT" ]; then
-  OUT_ABS="$(cd "$OUT_DIR" 2>/dev/null && pwd || printf '%s' "$OUT_DIR")"
+  # Resolve both sides to absolute paths: a relative argument such as ./keys or
+  # ../keys must be caught too, and the directory usually does not exist yet.
+  if command -v realpath >/dev/null 2>&1; then
+    OUT_ABS="$(realpath -m -- "$OUT_DIR")"
+    REPO_ABS="$(realpath -m -- "$REPO_ROOT")"
+  else
+    case "$OUT_DIR" in
+      /*) OUT_ABS="$OUT_DIR" ;;
+      *)  OUT_ABS="$(pwd)/$OUT_DIR" ;;
+    esac
+    REPO_ABS="$REPO_ROOT"
+  fi
   case "$OUT_ABS/" in
-    "$REPO_ROOT"/*)
+    "$REPO_ABS"/*)
       fail "refusing to write a signing keystore inside the git working tree ($REPO_ROOT).
                 Choose a path outside the repository, e.g. ./scripts/play/make-upload-key.sh ~/keys" 2
       ;;
