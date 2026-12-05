@@ -603,43 +603,31 @@ public static class MatchStartCodec
     /// </summary>
     public static List<byte[]> Encode(MatchStartDto dto, int selfPlayerId)
     {
-        var packets = new List<byte[]>();
         var players = dto.Players ?? new List<MatchPlayerDto>();
-        int index = 0;
-        int chunkIndex = 0;
 
-        // Pre-compute chunk count so every packet can carry it.
+        // Pack players into chunks that stay below MaxChunkBytes.
         var chunks = new List<List<MatchPlayerDto>>();
+        var batch = new List<MatchPlayerDto>();
         var probe = new ByteWriter(MaxChunkBytes * 2);
-        var current = new List<MatchPlayerDto>();
-        int headerBudget = chunkIndex == 0 ? 0 : 0;
-        _ = headerBudget;
 
-        while (index < players.Count || chunks.Count == 0)
+        foreach (var p in players)
         {
-            var batch = new List<MatchPlayerDto>();
-            probe = new ByteWriter(MaxChunkBytes * 2);
-            for (; index < players.Count; index++)
+            int before = probe.Length;
+            p.Self = p.Id == selfPlayerId;
+            WritePlayer(probe, p);
+            if (probe.Length > MaxChunkBytes && batch.Count > 0)
             {
-                var before = probe.Length;
-                WritePlayer(probe, players[index]);
-                if (probe.Length > MaxChunkBytes && batch.Count > 0)
-                {
-                    // Roll back this player; it belongs to the next chunk.
-                    probe = new ByteWriter(MaxChunkBytes * 2);
-                    foreach (var kept in batch) WritePlayer(probe, kept);
-                    break;
-                }
-                _ = before;
-                batch.Add(players[index]);
+                chunks.Add(batch);
+                batch = new List<MatchPlayerDto>();
+                probe = new ByteWriter(MaxChunkBytes * 2);
+                WritePlayer(probe, p);
             }
-            chunks.Add(batch);
-            if (players.Count == 0) break;
+            batch.Add(p);
+            _ = before;
         }
+        chunks.Add(batch);
 
-        current = null;
-        _ = current;
-
+        var packets = new List<byte[]>(chunks.Count);
         for (int c = 0; c < chunks.Count; c++)
         {
             var w = new ByteWriter(MaxChunkBytes * 2);
@@ -662,11 +650,7 @@ public static class MatchStartCodec
                 w.U8((byte)Math.Min(players.Count, 255));
             }
             w.U8((byte)chunks[c].Count);
-            foreach (var p in chunks[c])
-            {
-                p.Self = p.Id == selfPlayerId;
-                WritePlayer(w, p);
-            }
+            foreach (var p in chunks[c]) WritePlayer(w, p);
             packets.Add(w.ToArray());
         }
         return packets;
