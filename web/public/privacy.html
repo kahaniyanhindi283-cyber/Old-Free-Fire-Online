@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Island Royale — Privacy Policy</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: #0b1220; color: #dbe7e2; }
+  main { max-width: 780px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; color: #fff; }
+  h2 { font-size: 1.15rem; margin: 34px 0 8px; color: #f5b83d; }
+  p, li { color: #c7d6d0; }
+  a { color: #7fd0a5; }
+  .updated { color: #8fa3a0; font-size: .9rem; }
+  ul { padding-left: 22px; }
+  code { background: #14202f; padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+  footer { margin-top: 48px; border-top: 1px solid #1d2b3a; padding-top: 16px; color: #8fa3a0; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Privacy Policy — Island Royale</h1>
+  <p class="updated">Last updated: 5 December 2026</p>
+
+  <p>This policy explains what the Island Royale game client and its game servers store about you,
+  why it is stored, and how to have it deleted. Island Royale is an independent game; there is no
+  advertising network, analytics SDK or third-party tracker in the app.</p>
+
+  <h2>What we store</h2>
+  <ul>
+    <li><strong>Account name</strong> — the username you choose. It is visible to other players in
+      matches and on friend lists.</li>
+    <li><strong>Password</strong> — stored only as a salted PBKDF2-SHA256 hash. The plain password is
+      never written to disk and cannot be recovered by the operator.</li>
+    <li><strong>Game profile</strong> — inventory, equipped loadout, in-game currency, rank, and
+      character, weapon, pet and vehicle collection.</li>
+    <li><strong>Match history</strong> — placement, eliminations and match outcome per game.</li>
+    <li><strong>Technical connection data</strong> — your IP address, used to route the real-time UDP
+      traffic of a match, plus basic session state. It is not used for advertising or profiling.</li>
+  </ul>
+
+  <h2>What we do not collect</h2>
+  <ul>
+    <li>No email address, phone number, contacts, photos, files, precise location or advertising ID.</li>
+    <li>No third-party analytics, crash-reporting SDKs, ad networks or social logins.</li>
+    <li>No access to your device storage, camera or microphone.</li>
+  </ul>
+
+  <h2>Why we store it</h2>
+  <p>Account data exists to let you log in, keep your progress between sessions, appear in friend
+  lists and leaderboards, and play matches with other people. Match and connection data is processed
+  in real time to run the game and to keep matches fair and stable.</p>
+
+  <h2>Who can see it</h2>
+  <p>Your username, rank and cosmetics are visible to other players. Your password hash, IP address
+  and match history are visible only to the game server operator. We do not sell or share personal
+  data with third parties, and we do not transfer it for advertising.</p>
+
+  <h2>Retention and deletion</h2>
+  <p>Account data is kept while your account exists. To delete your account and all associated
+  profile, inventory and match history, email <strong>{{CONTACT_EMAIL}}</strong> from any address with
+  your username and the request “delete my account”. Requests are processed within 30 days. Deleting
+  the app from your device removes local cache but not your server-side account — use the email
+  request for that.</p>
+
+  <h2>Children</h2>
+  <p>Island Royale is not directed at children under 13, and accounts are not knowingly created for
+  them. If you believe a child under 13 has created an account, contact
+  <strong>{{CONTACT_EMAIL}}</strong> and it will be removed.</p>
+
+  <h2>Security</h2>
+  <p>Passwords are hashed with PBKDF2-SHA256 and a per-account salt. Game traffic is authenticated per
+  session. No system is perfectly secure, but we do not store payment data, and no plaintext password
+  is retained.</p>
+
+  <h2>Changes</h2>
+  <p>If this policy changes, the “last updated” date above changes with it, and material changes are
+  announced in the app or in the store listing notes.</p>
+
+  <h2>Contact</h2>
+  <p>Privacy questions and deletion requests: <strong>{{CONTACT_EMAIL}}</strong></p>
+
+  <footer>Island Royale — an independent, original multiplayer battle royale.
+    <a href="/">Home</a></footer>
+</main>
+</body>
+</html>
