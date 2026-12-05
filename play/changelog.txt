@@ -1,0 +1,1 @@
+First release: 50-player online battle royale with Solo, Duo and Squad queues, custom rooms, vehicles, pets, character bundles and the ranked ladder.
