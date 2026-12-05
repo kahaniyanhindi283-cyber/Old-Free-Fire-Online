@@ -13,6 +13,11 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
+    <!--
+      Pin the bundled SQLite native library above the GHSA-2m69-gcr7-jv3q range
+      (affected: <= 2.1.11). 2.1.14 ships a patched SQLite build.
+    -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
   </ItemGroup>
 
   <ItemGroup>
