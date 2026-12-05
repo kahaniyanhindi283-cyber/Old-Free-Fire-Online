@@ -183,6 +183,9 @@ public sealed class GameServer
                 HandleHello(data, from);
                 return;
             case ClientOp.Ping:
+                // A client that is idle in the lobby only sends pings, so a ping must keep the
+                // session alive or it would be pruned by PruneSessions mid-lobby.
+                if (session != null) session.LastSeen = _uptime;
                 Send(from, new byte[] { (byte)ServerOp.Pong, data.Length > 1 ? data[1] : (byte)0 });
                 return;
         }
