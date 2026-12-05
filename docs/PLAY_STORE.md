@@ -113,7 +113,7 @@ never reaches the upload step.
 | Feature graphic | `play/assets/feature-graphic-1024x500.png` |
 | Category | Games → Action (or Adventure) |
 | Tags | Battle royale, Multiplayer, Shooter |
-| Contact email | a real, monitored mailbox — see §9 |
+| Contact email | a98567004@gmail.com — see §9 |
 | Privacy policy | https://osimzckxuz.dev.ap-jt.com/privacy |
 | Ads | **No** — no ad SDK is linked |
 | In-app purchases | **No** — currency is earned in game only |
@@ -152,10 +152,10 @@ Also required on the *App content* page: **Target audience** 13+ (not designed f
 ## 9. Privacy policy and contact email
 
 The policy is live at https://osimzckxuz.dev.ap-jt.com/privacy and is served from `web/`.
-The contact address comes from the `CONTACT_EMAIL` environment variable (default
-`support@islandroyale.example`). **Set a real, monitored mailbox** in Settings → Environment
-variables before you publish — Play checks that the listing email and the policy contact reach a
-human, and deletion requests must be actionable.
+The contact address is **a98567004@gmail.com**, set as the default in `web/server.js` and
+overridable with the `CONTACT_EMAIL` environment variable. Enter the same address in the Play
+Console listing so deletion requests reach a human. If that mailbox ever stops being monitored,
+change it in both places — Play checks that the listing email and the policy contact work.
 
 The AppJet host name is a shared dev domain (Free plan has no custom domains). That is fine for
 Play — it only requires a publicly reachable policy URL — but move it to your own domain before
@@ -193,5 +193,6 @@ launch if you want a stable address.
 * **Broken core functionality** — server unreachable, login fails, match never starts.
 * **Data safety mismatch** — declaring encryption when traffic is plain UDP, or omitting the
   user-ID collection.
-* **Missing policy contact** — a placeholder email in the listing.
+* **Unmonitored contact email** — the policy and the listing must show a mailbox you actually read
+  (currently a98567004@gmail.com).
 * **Permissions** — the app requests internet only; adding anything else needs justification.
