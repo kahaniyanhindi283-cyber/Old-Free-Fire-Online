@@ -81,3 +81,22 @@ matchmaking — that is the intended way to test small groups.
 
 The Android APK from CI is a debug-signed client for testing. The Play Store upload uses a
 separate signed bundle (`ffo-play-aab`); see [`PLAY_STORE.md`](PLAY_STORE.md).
+
+## Getting the APK as a direct download
+
+Every push to `appjet`/`main` builds the APK and stores it as the **`ffo-client-android`**
+workflow artifact (Actions → *build* → latest run → Artifacts). That download is a `.zip`.
+
+For a plain `.apk` link you can tap on a phone, push a version tag — the `release` job then
+publishes the APK as a GitHub Release asset:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+When the run finishes, open **Releases** on the repository: `IslandRoyale-v1.0.0.apk` is
+attached there (plus a `.zip` of the same file) and the link is permanent.
+
+The APK is arm64-v8a and debug-signed, so it installs on real phones after allowing
+"install unknown apps". It is **not** the Play Store upload — that is the signed `.aab`.
