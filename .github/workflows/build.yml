@@ -23,7 +23,9 @@ env:
   GODOT_RELEASE: 4.4.1-stable
   GODOT_TEMPLATES_DIR: 4.4.1.stable.mono
   DOTNET_VERSION: 8.0.x
-  GODOT_BIN: /tmp/godot/Godot_v4.4.1-stable_mono_linux.x86_64
+  # GODOT_BIN is NOT hardcoded: the .NET archive unpacks into a nested directory,
+  # so scripts/ci/install-godot.sh resolves the real path and exports it via
+  # $GITHUB_ENV for every later step.
 
 jobs:
   server:
@@ -66,19 +68,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Godot (.NET build) and matching export templates
-        run: |
-          set -euo pipefail
-          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
-          curl -fsSL -o /tmp/godot.zip "${BASE}/Godot_v${GODOT_RELEASE}_mono_linux_x86_64.zip"
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          chmod +x "$GODOT_BIN"
-          echo "/tmp/godot" >> "$GITHUB_PATH"
-
-          curl -fsSL -o /tmp/templates.tpz "${BASE}/Godot_v${GODOT_RELEASE}_mono_export_templates.tpz"
-          mkdir -p "$HOME/.local/share/godot/export_templates"
-          unzip -q /tmp/templates.tpz -d /tmp/tpl
-          mv /tmp/tpl/templates "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}"
+      - name: Install Godot (.NET build) and matching Mono export templates
+        run: bash scripts/ci/install-godot.sh
 
       - name: Compile C# scripts
         run: dotnet build game/FreeFireOnline.csproj
@@ -182,19 +173,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Godot (.NET build) and matching export templates
-        run: |
-          set -euo pipefail
-          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
-          curl -fsSL -o /tmp/godot.zip "${BASE}/Godot_v${GODOT_RELEASE}_mono_linux_x86_64.zip"
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          chmod +x "$GODOT_BIN"
-          echo "/tmp/godot" >> "$GITHUB_PATH"
-
-          curl -fsSL -o /tmp/templates.tpz "${BASE}/Godot_v${GODOT_RELEASE}_mono_export_templates.tpz"
-          mkdir -p "$HOME/.local/share/godot/export_templates"
-          unzip -q /tmp/templates.tpz -d /tmp/tpl
-          mv /tmp/tpl/templates "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}"
+      - name: Install Godot (.NET build) and matching Mono export templates
+        run: bash scripts/ci/install-godot.sh
 
       - name: Install Android SDK (platform 35 + build-tools for target SDK 35)
         uses: android-actions/setup-android@v3
